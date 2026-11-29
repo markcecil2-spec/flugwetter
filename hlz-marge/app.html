@@ -525,8 +525,9 @@ details ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size
         <a class="sl" href="#support" data-tab="support" data-sec="sup"><i class="ic" data-ico="headset"></i><span>Support</span></a>
         <div class="sh">Zahlen</div>
         <a class="sl" href="#preise" data-tab="preise" data-sec="preis"><i class="ic" data-ico="percent"></i><span>Preise &amp; Marge</span></a>
-        <a class="sl" href="#datencheck" data-tab="datencheck" data-sec="ausw" title="Auffällige Artikel und Annahmen prüfen"><i class="ic" data-ico="grid"></i><span>Daten-Check</span></a>
-        <a class="sl" href="https://claude.ai/artifact/5ximNEbM5eVV2KgPbnEfVQ" target="_blank" rel="noopener" data-sec="ext" title="Eigene App: Auswertung, Geld &amp; Prognose, Kontoauszüge, Rechnung Thomas, Zahlungen, Fristen, Belege"><i class="ic" data-ico="book"></i><span>Buchhaltung &amp; Finanzen ↗</span></a>
+        <a class="sl" href="#auswertung" data-tab="auswertung" data-sec="ausw"><i class="ic" data-ico="trend"></i><span>Auswertung</span></a>
+        <a class="sl" href="#datencheck" data-tab="datencheck" data-sec="dchk" title="Auffällige Artikel und Annahmen prüfen"><i class="ic" data-ico="grid"></i><span>Daten-Check</span></a>
+        <a class="sl" href="https://claude.ai/artifact/5ximNEbM5eVV2KgPbnEfVQ" target="_blank" rel="noopener" data-sec="ext" title="Eigene App: Geld &amp; Zahlungen, Kontoauszüge, Rechnung Thomas, Steuer &amp; Fristen, Belege"><i class="ic" data-ico="book"></i><span>Buchhaltung &amp; Finanzen ↗</span></a>
         <div class="sh">System</div>
         <a class="sl" href="#dokumente" data-tab="dokumente" data-sec="dok"><i class="ic" data-ico="folder"></i><span>Dokumente</span></a>
         <a class="sl" href="#einstellungen" data-tab="einstellungen" data-sec="set"><i class="ic" data-ico="sliders"></i><span>Einstellungen</span></a>
@@ -550,7 +551,7 @@ details ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size
   })();
 </script>
 <main class="wrap gutter" id="view"><div class="loading">Lade deine Artikel …</div></main>
-<footer class="note" style="text-align:center;padding:8px 16px 32px" id="appVer">HLZ-DATA · Stand 27.11.2026</footer>
+<footer class="note" style="text-align:center;padding:8px 16px 32px" id="appVer">HLZ-DATA · Stand 28.11.2026</footer>
 
 <div class="toast" id="toast" hidden></div>
 <div class="donepop" id="donePop" hidden role="status" aria-live="polite"><div class="donecard"><div class="donecheck" aria-hidden="true">✓</div><strong>Vollständig!</strong><span id="doneName"></span><span class="note">liegt jetzt im Ordner ✓ Fertig</span><div class="btns" style="justify-content:center"><button type="button" class="btn primary" data-act="doneNext" id="doneNext">Nächster offener Artikel →</button><button type="button" class="btn" data-act="doneHome">Übersicht</button><button type="button" class="btn" data-act="doneClose">Schließen</button></div></div></div>
@@ -1055,16 +1056,15 @@ details ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size
     curHash = location.hash; draft = null; draftS = null; renames = [];
     let h = location.hash.replace(/^#/, "") || "uebersicht";
     if (h === "suche") { mk.tab = "reichweite"; h = "werbung"; }
-    // Alles Finanzielle (Auswertung, Geld & Prognose, Kontoauszüge, Rechnung Thomas, Buchhaltung) ist in der App HLZ-Buchhaltung/Steuern/Finanzen.
-    // Dort läuft derselbe Code mit gesetztem HD_VIEWS, dann gilt die Umleitung nicht.
-    const UMGEZOGEN = typeof HD_VIEWS !== "undefined" ? [] : ["auswertung", "entwicklung", "finanzen", "konto", "thomas"];
+    // Geld & Prognose, Kontoauszüge, Rechnung Thomas und die Buchhaltung stehen in der eigenen App HLZ-Buchhaltung/Steuern/Finanzen (seit 28.11.2026 ohne gemeinsamen Code).
+    const UMGEZOGEN = ["finanzen", "konto", "thomas"];
     if (UMGEZOGEN.includes(h)) { bu.umz = h; h = "buchhaltung"; } else bu.umz = "";
     if (h === "konto") { finTab = "konto"; h = "finanzen"; } else if (h === "finanzen") finTab = "uebersicht";
     if (h === "thomas") { bu.tab = "tb"; h = "buchhaltung"; } else if (h === "buchhaltung") bu.tab = "umzug";
     if (h.startsWith("artikel-")) { curId = h.slice(8); view = "artikel"; }
     else view = ["uebersicht", "import", "einstellungen", "preise", "support", "produktion", "bestellungen", "auswertung", "finanzen", "ideen", "shopcheck", "entwicklung", "werbung", "datencheck", "dokumente", "buchhaltung", "neu", "suche", "kanaele", "verk", "zahl", "daten", "sortiment"].includes(h) ? h : "uebersicht";
     const actTab = view === "todo" || view === "tag" || view === "projekte" ? "privat" : view === "import" ? "einstellungen" : view === "ideen" || view === "neu" ? "shopcheck" : view === "werbung" ? "suche" : view === "finanzen" ? "buchhaltung" : view === "entwicklung" || view === "datencheck" ? "auswertung" : view;
-    { const sc = view === "buchhaltung" ? (bu.tab === "tb" ? "tb" : "buch") : view === "finanzen" ? (finTab === "konto" ? "konto" : "fin") : secOf(view); document.querySelectorAll("nav.flat a").forEach(l => { if (l.dataset.sec === sc) l.setAttribute("aria-current", "page"); else l.removeAttribute("aria-current"); }); }
+    { const sc = view === "datencheck" ? "dchk" : view === "buchhaltung" ? (bu.tab === "tb" ? "tb" : "buch") : view === "finanzen" ? (finTab === "konto" ? "konto" : "fin") : secOf(view); document.querySelectorAll("nav.flat a").forEach(l => { if (l.dataset.sec === sc) l.setAttribute("aria-current", "page"); else l.removeAttribute("aria-current"); }); }
     navGroups(actTab);
     render();
     window.scrollTo(0, 0);
@@ -1495,7 +1495,7 @@ details ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size
     const { L, H } = dataChecks(), ord = { bad: 0, warn: 1 }, grps = [...new Set(L.map(x => x.grp))];
     const pill = s => `<span class="pill ${s}">${s === "bad" ? "Fehler" : "Prüfen"}</span>`;
     $("view").innerHTML = `<div class="row"><h1>Daten-Check</h1></div>
-      <p class="note">Hier steht, welche Artikel und Annahmen die Zahlen verfälschen. Korrigierst du sie hier, rechnet die Auswertung in HLZ-Buchhaltung/Steuern/Finanzen nach dem nächsten Abgleich damit.</p>
+      <p class="note">Hier steht, welche Artikel und Annahmen die Zahlen verfälschen. Korrigierst du sie, rechnet die <a href="#auswertung">Auswertung</a> sofort damit.</p>
       <section class="box"><h2>Annahmen, die viel ausmachen</h2>${H.length ? `<ul class="fintips">${H.map(h => `<li>${pill(h.sev)} ${h.t}<br><span class="note">${h.fix}</span></li>`).join("")}</ul>` : `<p class="note">Nichts Auffälliges.</p>`}</section>
       <section class="box"><h2>Auffällige Artikel <span class="note">${L.length}</span></h2>
         ${L.length ? anaTable(["", "Artikel", "Was ist auffällig", "Was tun"], L.sort((x, y) => ord[x.sev] - ord[y.sev] || x.grp.localeCompare(y.grp)).map(x => [pill(x.sev) + ` <span class="note">${x.grp}</span>`, `<a class="artlink" href="#artikel-${x.a.id}" data-open="${x.a.id}">${esc(x.a.sku || x.a.name)}</a><br><span class="note">${esc(x.a.name)}</span>`, x.t, `<span class="note">${x.fix}</span>`])) : `<p class="note">Keine Auffälligkeiten.</p>`}
@@ -1570,7 +1570,6 @@ details ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size
       <div class="row"><h1>Auswertung</h1></div>
       <p class="note">Rechnet live aus deinen Artikeln, Verkaufszahlen und Einstellungen. Alle Zahlen pro Monat und mit dem Verhalten, das deine Kunden heute zeigen. Prognosen sind Schätzungen.${missN ? ` <strong>${missN} von ${rows.length} verkauften Artikeln haben noch fehlende Daten</strong> (Holz, Maße, Gewicht …): deren Kosten sind eher zu niedrig, der Gewinn also eher zu hoch.` : ""}</p>
 
-      ${anaCheckHTML(T, m, fix, tx)}
 
       <section class="box" style="margin-top:12px"><h2>Die größten Hebel</h2>
         ${anaTable(["Maßnahme", "Wirkung pro Monat", "Warum und wie"], lever.map(l => [`<strong>${esc(l.t)}</strong>`, `<strong class="num" style="color:var(--${l.g > 0 ? "good" : "bad"})">${l.g > 0 ? "+" : ""}${eur(l.g)}</strong>${l.g2 !== undefined ? `<br><span class="note">bei −10 % Menge: ${l.g2 > 0 ? "+" : ""}${eur(l.g2)}</span>` : ""}`, `<span class="note">${esc(l.how)}</span>`]))}
@@ -1996,7 +1995,7 @@ Antworte NUR mit JSON: {"0": <Artikelnummer oder null>, "1": ...}. Schlüssel = 
   function renderPreprod() {
     const head = `<div class="row"><h1>Produktion</h1></div>${prodTabs()}`, P = ppData();
     if (!P) { $("view").innerHTML = head + `<p class="note">Lade Verkaufsdaten …</p>`; return; }
-    if (!P.hasD) { $("view").innerHTML = head + `<section class="box empty"><p>Dafür brauche ich Verkaufszahlen. Lade unter <a href="#dokumente">Dokumente</a> die Etsy-CSV hoch (Shopify-Bestellungen holst du in <a href="${BU_APP}" target="_blank" rel="noopener">HLZ-Buchhaltung ↗</a> unter Auswertung → Entwicklung) und hol die Shopify-Bestellungen. Danach steht hier die Empfehlung.</p></section>`; return; }
+    if (!P.hasD) { $("view").innerHTML = head + `<section class="box empty"><p>Dafür brauche ich Verkaufszahlen. Lade unter <a href="#dokumente">Dokumente</a> die Etsy-CSV hoch und hol unter <a href="#entwicklung">Auswertung → Entwicklung</a> die Shopify-Bestellungen. Danach steht hier die Empfehlung.</p></section>`; return; }
     const R = P.rows, shown = prod.ppAll ? R : R.filter(x => x.lvl >= 1), buy = R.filter(x => x.need > 0), pcs = buy.reduce((s, x) => s + x.need, 0), hrs = buy.reduce((s, x) => s + x.need * x.mins / 60, 0), mat = buy.reduce((s, x) => s + x.need * x.mat, 0), max = Math.max(1, ...R.map(x => x.pm));
     // Nur Rohlinge: statt fertiger Artikel nur die Teile zuschneiden (Rohling × Stückzahl, dazu Platten-Bedarf)
     const RB = {}, RP = {}; let rMin = 0, HAVE = S.rohStock || {};
@@ -2886,11 +2885,6 @@ Regeln: "preis" ist der Einzelpreis brutto in Euro und nur gesetzt, wenn ein Pre
   }
   function homeInsights(D) {
     const box = (h, body, note) => `<section class="box"><h2 style="margin-top:0">${h}</h2>${body}${note ? `<p class="note" style="margin:8px 0 0">${note}</p>` : ""}</section>`, out = [];
-    // Fällig in 30 Tagen gegen Geld da
-    try {
-      const c = finCalc(), dd = x => Math.round((new Date(x + "T00:00:00") - new Date(c.td + "T00:00:00")) / 864e5), due = c.open.filter(x => x.due && dd(x.due) <= 30).sort((a, b) => a.due.localeCompare(b.due)), sum = due.reduce((n, x) => n + x.ea, 0), rest = c.liquid - sum;
-      out.push(box("Fällig in 30 Tagen", `<div class="row" style="gap:18px;flex-wrap:wrap"><div><div class="note">Geld da</div><strong>${eur0(c.liquid)}</strong></div><div><div class="note">Fällig</div><strong>−${eur0(sum)}</strong></div><div><div class="note">Bleibt danach</div><strong style="color:var(--${rest < 0 ? "bad" : "good"})">${eur0(rest)}</strong></div></div>${due.length ? `<table><tbody>${due.slice(0, 5).map(x => `<tr><td>${esc(x.n || "Posten")}</td><td class="note">${dDE(x.due)}${dd(x.due) < 0 ? " · überfällig" : ""}</td><td class="r num">${eur0(x.ea)}</td></tr>`).join("")}</tbody></table>` : ""}`, `Zahlungsliste Stand ${buStand()}, gepflegt in HLZ-Buchhaltung/Steuern/Finanzen. Posten ohne Fälligkeitsdatum sind nicht eingerechnet. Details dort unter Geld &amp; Prognose.`));
-    } catch (e) { /* Finanzdaten noch nicht da */ }
     // Kosten pro Verkauf je Kanal
     try {
       const ctx = volume(), C = {};
@@ -2917,9 +2911,9 @@ Regeln: "preis" ist der Einzelpreis brutto in Euro und nur gesetzt, wenn ein Pre
     const kp = (ic, l, val, sub, href) => `<a class="kpi2" href="${href}"${/^https:/.test(href) ? ' target="_blank" rel="noopener"' : ""}><i class="ic">${window.hlzIco ? window.hlzIco(ic) : ""}</i><span class="kl">${l}</span><strong>${val}</strong><span class="note">${sub}</span></a>`;
     const tax = has ? afterTax(m) : null;
     const kpis = `<div class="hkpis">
-      ${kp("bars", "Umsatz " + (last ? ymLab(last.ym) : ""), last ? eur0(last.rev) : "–", last ? (prev && prev.rev > 0 ? dlTag(dlt(last.rev, prev.rev), "zum Vormonat") : "netto") : (STATS ? "Noch keine Verkaufsdaten" : "Lade …"), BU_APP + "#auswertung")}
-      ${kp("trend", "Ergebnis pro Monat", has ? eur0(m.result) : "–", "Deckungsbeitrag − Fixkosten", BU_APP + "#auswertung")}
-      ${kp("percent", "Bleibt nach Steuer", has ? eur0(tax.net) : "–", "geschätzt, inkl. Stundenlohn", BU_APP + "#auswertung")}
+      ${kp("bars", "Umsatz " + (last ? ymLab(last.ym) : ""), last ? eur0(last.rev) : "–", last ? (prev && prev.rev > 0 ? dlTag(dlt(last.rev, prev.rev), "zum Vormonat") : "netto") : (STATS ? "Noch keine Verkaufsdaten" : "Lade …"), "#auswertung")}
+      ${kp("trend", "Ergebnis pro Monat", has ? eur0(m.result) : "–", "Deckungsbeitrag − Fixkosten", "#auswertung")}
+      ${kp("percent", "Bleibt nach Steuer", has ? eur0(tax.net) : "–", "geschätzt, inkl. Stundenlohn", "#auswertung")}
       <a class="kpi2" href="${BU_APP}" target="_blank" rel="noopener"><i class="ic">${window.hlzIco ? window.hlzIco("book") : ""}</i><span class="kl">Buchhaltung &amp; Finanzen</span><strong>Öffnen ↗</strong><span class="note">Auswertung, Prognose, Zahlungen, Belege</span></a>
     </div>`;
     const chartBox = `<section class="box" id="homeChart">${homeChartInner(D)}</section>`;
@@ -5967,14 +5961,12 @@ ${mk.hint ? "ANLASS: " + mk.hint + "\n" : ""}AUFGABE: Schreib dazu: ${fmt}. Gib 
   // ---------- DHL-Verträge und Preislisten (Upload unter Einstellungen → Versand & Kartons) ----------
   // ---------- Dokumente: ein Ort für alle Uploads, mit Monats-Checkliste ----------
   const DOC_KINDS = [["bankG", "Kontoauszug Geschäft"], ["bankP", "Kontoauszug Privat"], ["etsyTax", "Etsy Steuerabrechnung"], ["etsyOrd", "Etsy Bestellungen"], ["etsyList", "Etsy Angebote"], ["dhl", "DHL Rechnung / Vertrag"], ["shopPay", "Shopify Auszahlungen"], ["lex", "Lexware / Steuerbescheid"], ["other", "Sonstiges"]];
-  const DOC_MONTHLY = ["bankG", "bankP", "etsyTax", "etsyOrd", "dhl", "shopPay"];
+  const DOC_MONTHLY = ["etsyTax", "etsyOrd", "dhl"];   // Kontoauszüge und Shopify-Auszahlungen gehören in die Buchhaltung
   const DOC_SHORT = { bankG: "Konto Geschäft", bankP: "Konto Privat", etsyTax: "Etsy Steuer", etsyOrd: "Etsy Bestellungen", dhl: "DHL", shopPay: "Shopify Auszahlung" };
   const DOC_NEED = [
-    ["Kontoauszug Geschäftskonto (CSV)", "Online-Banking → Umsätze exportieren", "Echte Einnahmen und Ausgaben, damit Finanzen stimmt"],
     ["Etsy Steuerabrechnung (PDF)", "Etsy → Finanzen → Rechnungen (Datei tax_statement)", "Echte Gebühren, Offsite- und Etsy-Ads"],
     ["Etsy Bestellungen (CSV „Bestellte Artikel“)", "Etsy → Einstellungen → Optionen → Daten herunterladen", "Verkäufe pro Artikel, Trend, Daten-Check"],
     ["DHL Rechnung (PDF)", "DHL Geschäftskundenportal → Rechnungen", "Echtes Porto, stimmt der Aufschlag?"],
-    ["Shopify Auszahlungen (CSV)", "Shopify → Finanzen → Auszahlungen → Exportieren", "Wann welches Geld aufs Konto kommt"],
     ["Steuerbescheide, Voranmeldungen", "Lexware oder Finanzamt (PDF)", "Echte Umsatzsteuer statt Schätzung"]
   ];
   let docAsk = "", docBusy = "", docMsg = "", docAcc = LS.get("hlz-app-docacc") || "g", docPreset = null;
@@ -6024,8 +6016,7 @@ ${mk.hint ? "ANLASS: " + mk.hint + "\n" : ""}AUFGABE: Schreib dazu: ${fmt}. Gib 
             if (rows && rows.rows.length) {
               const head = text.slice(0, 6000).toLowerCase(), auto = /partner name|booking date|iban des kontoinhabers/.test(head) ? "g" : /valuta|auftraggeber\/empf/.test(head) ? "p" : null;   // ING hat Kopfzeilen vor der Tabelle, darum den Textanfang prüfen
               const acc = auto || (kind === "bankP" ? "p" : kind === "bankG" ? "g" : docAcc); kind = acc === "p" ? "bankP" : "bankG"; bankAcc = acc;
-              await bankLoad(); while (!BANK) await new Promise(r => setTimeout(r, 50));
-              note = await bankImport([f]); months = [...new Set(rows.rows.map(r => r.d.slice(0, 7)))].sort();
+              note = "Kontoauszüge gehören in HLZ-Buchhaltung/Steuern/Finanzen (Kontoauszüge). Hier nur abgelegt, nicht ausgewertet."; months = [...new Set(rows.rows.map(r => r.d.slice(0, 7)))].sort();
             }
           }
         }
@@ -6043,10 +6034,10 @@ ${mk.hint ? "ANLASS: " + mk.hint + "\n" : ""}AUFGABE: Schreib dazu: ${fmt}. Gib 
   const BU_APP = "https://claude.ai/artifact/5ximNEbM5eVV2KgPbnEfVQ";
   const buStand = () => dDE((SHOP && SHOP.buch && SHOP.buch.syncAt) || "2026-11-26");
   const buMoved = () => `<h1>Buchhaltung &amp; Finanzen</h1>
-      <section class="box"><h2>Umgezogen in HLZ-Buchhaltung/Steuern/Finanzen</h2>
-        <p style="margin:0">Alles, was mit Geld zu tun hat, steht jetzt in einer eigenen App: <strong>Auswertung</strong> (mit Entwicklung), <strong>Geld &amp; Prognose</strong>, <strong>Kontoauszüge</strong> und <strong>Rechnung Thomas</strong>, dazu Zahlungen, Fristen, Belege, PayPal-Abgleich und Shopify-CSV für Lexware. HLZ-DATA kümmert sich um Artikel, Shop, Marketing und Produktion.</p>
+      <section class="box"><h2>Steht in HLZ-Buchhaltung/Steuern/Finanzen</h2>
+        <p style="margin:0"><strong>Geld &amp; Prognose</strong>, <strong>Kontoauszüge</strong>, <strong>Rechnung Thomas</strong>, Zahlungen, Steuerfristen, Belege, PayPal-Abgleich und die Shopify-CSV für Lexware sind in einer eigenen App. HLZ-DATA kümmert sich um Artikel, Shop, Marketing, Produktion, Support und die <a href="#auswertung">Auswertung</a>.</p>
         <div class="btns"><a class="btn primary" href="${BU_APP}" target="_blank" rel="noopener">HLZ-Buchhaltung/Steuern/Finanzen öffnen ↗</a></div>
-        <p class="note" style="margin:0">Die beiden Apps gleichen sich jeden Morgen ab: Artikel, Einstellungen, Shop-Daten und Verkaufszahlen gehen in die Buchhaltung, Zahlungen und Finanz-Eingaben kommen zurück. Sofort abgleichen: sag Claude im Chat „HLZ abgleichen“. Etsy-CSVs und Kontoauszüge kannst du weiter unter <a href="#dokumente">Dokumente</a> ablegen, sie gehen beim Abgleich mit rüber.</p></section>`;
+        <p class="note" style="margin:0">Die beiden Apps sind unabhängig. Kontoauszüge, Belege, Shopify-Auszahlungen und PayPal-CSVs lädst du in der Buchhaltung hoch, Artikel- und Verkaufsdaten hier.</p></section>`;
   const buBar = act => `<div class="seg" aria-label="Bereich" style="justify-self:start;flex-wrap:wrap">${BU_TABS.map(([k, l]) => `<button type="button" data-butab="${k}" aria-pressed="${act === k}">${l}</button>`).join("")}</div>`;
   const BU_TABS = [["uebersicht", "Übersicht"], ["zahlungen", "Zahlungen"], ["fin-uebersicht", "Geld & Prognose"], ["fin-konto", "Kontoauszüge"], ["fristen", "Fristen"], ["oss", "One-Stop-Shop"], ["tb", "Rechnung Thomas"]];
   let bu = { tab: "uebersicht", busy: false, ctl: null, err: "", q: "" };
@@ -6375,10 +6366,9 @@ ${mk.hint ? "ANLASS: " + mk.hint + "\n" : ""}AUFGABE: Schreib dazu: ${fmt}. Gib 
         ${[["Kunde zahlt netto (Preis + Versand)", r.net], ["− Thomas", -r.ext], ["− Porto", -r.porto], ["− Gebühren (Zahlung/Etsy)", -r.fees], ["− Werbung (Durchschnitt)", -r.ads], ["− Zusatzzeit (Verpacken, Büro)", -r.time], ["− Kleinkram", -r.small], ["− Werkstatt-Anteil", -r.fixShare]].map(([l, x]) => `<tr><td>${l}</td><td class="r num">${eur(x)}</td></tr>`).join("")}
         <tr><td><strong>= Du behältst</strong></td><td class="r num"><strong>${eur(r.profit)}</strong></td></tr></tbody></table></div>
         <div class="btns"><button type="button" class="btn" data-msact="copy">Vorschlag für Thomas kopieren</button></div></section>
-      <section class="box"><h2>In die Rechnung von Thomas buchen</h2><div class="grid3 keep"><div class="field"><label>Anzahl</label><div class="inp"><input type="text" inputmode="numeric" data-msf="qty" value="${esc(ms.qty)}"></div></div>
-        <div class="field"><label>Für Monat</label><div class="inp"><select data-msf="bym">${Array.from({ length: 4 }, (_, i) => ymAdd(curYM(), -i + 1)).map(x => `<option value="${x}" ${(ms.bym || curYM()) === x ? "selected" : ""}>${tbMonthLab(x)}</option>`).join("")}</select></div></div></div>
-        <div class="btns"><button type="button" class="btn primary" data-msact="book">Zur Rechnung hinzufügen (${eur(m.thomas * (tbNum(ms.qty) || 1))} netto)</button></div>
-        <p class="note">Die Zeile erscheint im Reiter „Rechnung Thomas“ für diesen Monat und kommt automatisch in die Rechnung, wenn du sie erstellst.</p></section>` : ""}`;
+      <section class="box"><h2>Für die Rechnung von Thomas</h2>
+        <p style="margin:0">Trag das Regal in <a href="${BU_APP}" target="_blank" rel="noopener">HLZ-Buchhaltung ↗</a> unter Rechnung Thomas mit „+ Zusatzzeile“ ein:</p>
+        <p style="margin:6px 0 0"><strong>Regal nach Maß ${[m.L, m.dep, m.th].map(x => dec(x)).join(" × ")} cm, Eiche</strong> · Menge ${esc(ms.qty || "1")} · Preis ${eur(m.thomas)} netto pro Stück</p></section>` : ""}`;
   }
   document.addEventListener("click", e => {
     if (view !== "produktion" || prod.tab !== "mass") return; const t = e.target.closest && e.target.closest("[data-msact]"); if (!t) return; const m = msCalc(); if (!m) return;
@@ -6497,9 +6487,7 @@ Claude:`;
     $("view").innerHTML = `<div class="row"><h1>Dokumente</h1></div>
       <section class="box"><h2>Alles hochladen</h2>
         <div class="drop" id="docDrop"><strong style="color:var(--fg)">Dateien hierher ziehen</strong><span>PDF, CSV, Bilder, Excel, mehrere auf einmal</span><span>oder</span><label class="btn primary" for="docFile">Dateien auswählen</label><input type="file" id="docFile" multiple style="position:absolute;opacity:0;width:1px;height:1px" accept=".pdf,image/*,.csv,.xlsx,.xls,.doc,.docx,.txt" ${docBusy ? "disabled" : ""}></div>
-        <div class="btns" style="margin-top:10px"><span class="note">Kontoauszug-CSV ist von</span><div class="seg"><button type="button" data-docacc="g" aria-pressed="${docAcc === "g"}">Geschäft</button><button type="button" data-docacc="p" aria-pressed="${docAcc === "p"}">Privat</button></div>
-          <label class="note" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="bankSaldo" checked> Kontostand übernehmen</label></div>
-        <p class="note">Ich erkenne Etsy-Dateien, Kontoauszüge und Rechnungen selbst und trage die Zahlen ein. Alles andere lege ich nur ab. Der Monat kommt aus Dateiname oder Inhalt. Die Verkaufszahlen der Artikel (für die Margen) aktualisierst du weiter unter <a href="#import">Einstellungen → Import</a>.</p>
+        <p class="note">Ich erkenne Etsy-Dateien selbst und trage die Zahlen ein. Alles andere lege ich nur ab. <strong>Kontoauszüge, Belege, Shopify-Auszahlungen und PayPal-CSVs gehören in <a href="${BU_APP}" target="_blank" rel="noopener">HLZ-Buchhaltung ↗</a></strong>, hier werden sie nur abgelegt. Der Monat kommt aus Dateiname oder Inhalt. Die Verkaufszahlen der Artikel (für die Margen) aktualisierst du weiter unter <a href="#import">Einstellungen → Import</a>.</p>
         ${docBusy ? `<p class="note"><strong>${esc(docBusy)}</strong></p>` : ""}${docMsg ? `<p class="note"><strong>${esc(docMsg)}</strong></p>` : ""}
       </section>
       <section class="box"><h2>Monats-Checkliste <span class="note">${nDone} von 12 erledigt</span></h2>
@@ -6985,9 +6973,9 @@ Claude:`;
       ["eads", "Etsy Ads", "up", "-", "Noch nicht geprüft.", ""]]],
     ["Backoffice & Buchhaltung", [
       ["billbee", "Billbee: Export", "up", "m", "Bestell-/Rechnungsexport hochladen.", ""],
-      ["lexware", "Lexware Office", "up", "m", "Monatsbuchhaltung: Importdatei erstellt und eingespielt.", ""],
-      ["paypal", "PayPal: Kontoauszug", "up", "m", "CSV-Export für die Buchhaltung.", ""],
-      ["bank", "Bank: Kontoauszug", "up", "m", "CSV-Export des Geschäftskontos. Wird unter Zahlen → „Kontoauszüge“ eingelesen.", ""]]]
+      ["lexware", "Lexware Office", "up", "-", "Läuft über HLZ-Buchhaltung/Steuern/Finanzen (CSV-Werkstatt).", ""],
+      ["paypal", "PayPal: Kontoauszug", "up", "-", "Gehört in HLZ-Buchhaltung/Steuern/Finanzen (PayPal-Abgleich).", ""],
+      ["bank", "Bank: Kontoauszug", "up", "-", "Gehört in HLZ-Buchhaltung/Steuern/Finanzen (Kontoauszüge).", ""]]]
   ];
   const KLINK = { shopify: "shopcheck", etsy: "shopcheck", gsc: "suche", pinterest: "werbung", insta: "werbung", fb: "werbung", yt: "werbung", tiktok: "werbung", gads: "werbung", meta: "werbung", pads: "werbung", eads: "werbung", lexware: "buchhaltung", paypal: "buchhaltung", bank: "konto" };
   const kanUi = { add: false, msg: "" };
@@ -7168,8 +7156,8 @@ Claude:`;
       add(() => gdTile("Marketing", "Werbung & Content", "Ideen, Kalender, Anzeigen", "#werbung"));
     } else if (g === "zahl") {
       const m = monthly(volume()), has = m.qty > 0, t = has ? afterTax(m) : null;
-      add(() => gdTile("Ergebnis pro Monat", has ? eur0(m.result) : "–", "Deckungsbeitrag − Fixkosten, vor Steuer", BU_APP + "#auswertung"));
-      add(() => gdTile("Bleibt nach Steuer", has ? eur0(t.net) : "–", "inkl. Stundenlohn, geschätzt", BU_APP + "#auswertung"));
+      add(() => gdTile("Ergebnis pro Monat", has ? eur0(m.result) : "–", "Deckungsbeitrag − Fixkosten, vor Steuer", "#auswertung"));
+      add(() => gdTile("Bleibt nach Steuer", has ? eur0(t.net) : "–", "inkl. Stundenlohn, geschätzt", "#auswertung"));
       add(() => gdTile("Deckungsbeitrag", has ? eur0(m.db) : "–", has ? "aus " + n0(Math.round(m.qty)) + " Verkäufen/Monat" : "", "#preise"));
       add(() => gdTile("Fixkosten", eur0(fixTotal()), "Miete, Software, Abos", "#einstellungen"));
       add(() => `<a class="tile" href="${BU_APP}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="label">Buchhaltung &amp; Finanzen</span><strong style="font-size:1.5em;display:block">Öffnen ↗</strong><span class="note">Auswertung, Prognose, Kontoauszüge, Zahlungen</span></a>`);
@@ -7464,5 +7452,6 @@ Claude:`;
 </script>
 </body>
 </html>
+
 
 </body></html>
