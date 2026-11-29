@@ -5173,7 +5173,8 @@ Antworte NUR mit JSON in dieser Form:
   const visitName = s => VISIT_NAME[norm(s)] || (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : "–");
   const visitCty = s => VISIT_CTY[s] || s || "Unbekannt";
   const visitShare = (x, tot) => tot > 0 ? x / tot * 100 : 0;
-  const visitMerge = list => { const m = new Map(); list.forEach(x => m.set(x.k, (m.get(x.k) || 0) + x.n)); return [...m].map(([k, n]) => ({ k, n })).sort((a, b) => b.n - a.n); };
+  const visitMerge = list => { const m = new Map(); list.forEach(x => { const o = m.get(x.k) || { n: 0, p: 0 }; o.n += x.n; o.p += x.p || 0; m.set(x.k, o); }); return [...m].map(([k, o]) => ({ k, n: o.n, p: o.p })).sort((a, b) => b.n - a.n); };
+  const visitTr = (x, p) => p > 0 ? dlTag(dlt(x, p), "zum Zeitraum davor") : (x > 0 ? `<span style="color:var(--good)">▲ neu (davor 0)</span>` : "");
   function visitPage(p) {
     p = String(p || ""); if (p === "" || p === "/") return ["Startseite", ""];
     const m = p.match(/^\/(products|pages|collections|blogs\/[^/]+)\/([^/?#]+)/); let slug = m ? m[2] : p; try { slug = decodeURIComponent(slug); } catch (e) { /* bleibt roh */ }
@@ -5187,10 +5188,10 @@ Antworte NUR mit JSON in dieser Form:
         a: `FROM sessions SHOW sessions, online_store_visitors, sessions_with_cart_additions, sessions_that_reached_checkout, sessions_that_completed_checkout, conversion_rate ${r} COMPARE TO previous_period`,
         b: `FROM sales SHOW orders, total_sales, average_order_value, new_customers, returning_customers ${r} COMPARE TO previous_period`,
         c: `FROM sales SHOW orders GROUP BY sales_channel ${r} ORDER BY orders DESC`,
-        d: `FROM sessions SHOW sessions GROUP BY referrer_source ${r} ORDER BY sessions DESC`,
+        d: `FROM sessions SHOW sessions GROUP BY referrer_source ${r} COMPARE TO previous_period ORDER BY sessions DESC`,
         e: `FROM sessions SHOW sessions GROUP BY referrer_source, referrer_name ${r} ORDER BY sessions DESC LIMIT 12`,
-        f: `FROM sessions SHOW sessions GROUP BY session_device_type ${r} ORDER BY sessions DESC`,
-        g: `FROM sessions SHOW sessions GROUP BY session_country ${r} ORDER BY sessions DESC`,
+        f: `FROM sessions SHOW sessions GROUP BY session_device_type ${r} COMPARE TO previous_period ORDER BY sessions DESC`,
+        g: `FROM sessions SHOW sessions GROUP BY session_country ${r} COMPARE TO previous_period ORDER BY sessions DESC`,
         h: `FROM sessions SHOW sessions TIMESERIES day ${r}`,
         i: `FROM sessions SHOW sessions, sessions_with_cart_additions GROUP BY landing_page_path ${r} ORDER BY sessions DESC LIMIT 8` };
       const ks = Object.keys(q), gql = `query(${ks.map(k => `$${k}:String!`).join(",")}){ ${ks.map(k => `${k}: shopifyqlQuery(query:$${k}){ tableData{ rows } parseErrors }`).join(" ")} }`;
@@ -5201,13 +5202,13 @@ Antworte NUR mit JSON in dieser Form:
       const one = (rows, c) => rows && rows[0] ? v(rows[0][c]) : 0, str = x => x == null ? "" : String(x), B_ = R("b");
       const D = { n, at: Date.now(), from: isoD(new Date(Date.now() - n * 864e5)), to: isoD(new Date(Date.now() - 864e5)), miss,
         k: { ses: one(A_, "sessions"), vis: one(A_, "online_store_visitors"), cart: one(A_, "sessions_with_cart_additions"), chk: one(A_, "sessions_that_reached_checkout"), buy: one(A_, "sessions_that_completed_checkout"), conv: one(A_, "conversion_rate"),
-          pses: one(A_, "comparison_sessions__previous_period"), pvis: one(A_, "comparison_online_store_visitors__previous_period"), pconv: one(A_, "comparison_conversion_rate__previous_period") },
+          pses: one(A_, "comparison_sessions__previous_period"), pcart: one(A_, "comparison_sessions_with_cart_additions__previous_period"), pchk: one(A_, "comparison_sessions_that_reached_checkout__previous_period"), pbuy: one(A_, "comparison_sessions_that_completed_checkout__previous_period"), pvis: one(A_, "comparison_online_store_visitors__previous_period"), pconv: one(A_, "comparison_conversion_rate__previous_period") },
         s: { ord: one(B_, "orders"), sales: one(B_, "total_sales"), aov: one(B_, "average_order_value"), pord: one(B_, "comparison_orders__previous_period"), psales: one(B_, "comparison_total_sales__previous_period"), newc: one(B_, "new_customers"), retc: one(B_, "returning_customers") },
         ch: (R("c") || []).map(x => ({ k: str(x.sales_channel), n: v(x.orders) })).filter(x => x.n > 0),
-        src: visitMerge((R("d") || []).map(x => ({ k: str(x.referrer_source), n: v(x.sessions) }))),
+        src: visitMerge((R("d") || []).map(x => ({ k: str(x.referrer_source), n: v(x.sessions), p: v(x.comparison_sessions__previous_period) }))),
         names: (R("e") || []).map(x => ({ k: str(x.referrer_source), name: str(x.referrer_name), n: v(x.sessions) })),
-        dev: visitMerge((R("f") || []).map(x => ({ k: str(x.session_device_type), n: v(x.sessions) }))),
-        cty: visitMerge((R("g") || []).map(x => ({ k: str(x.session_country), n: v(x.sessions) }))),
+        dev: visitMerge((R("f") || []).map(x => ({ k: str(x.session_device_type), n: v(x.sessions), p: v(x.comparison_sessions__previous_period) }))),
+        cty: visitMerge((R("g") || []).map(x => ({ k: str(x.session_country), n: v(x.sessions), p: v(x.comparison_sessions__previous_period) }))),
         day: (R("h") || []).map(x => ({ d: str(x.day).slice(0, 10), n: v(x.sessions) })),
         land: (R("i") || []).map(x => ({ k: str(x.landing_page_path), n: v(x.sessions), c: v(x.sessions_with_cart_additions) })) };
       visitSt.data[n] = D;
@@ -5283,6 +5284,13 @@ Schreib auf Deutsch, in einfachen Worten, ohne Fachbegriffe die 5 wichtigsten Ma
       ${[0, 1, 2, 3, 4].map(i => `<line x1="${pl}" x2="${W - pr}" y1="${y(step * i)}" y2="${y(step * i)}" stroke="var(--line)"/><text x="${pl - 6}" y="${y(step * i) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${step * i}</text>`).join("")}
       ${days.map((x, i) => { const g = Math.min(2, bw / 4), bx = pl + bw * i + g, w = Math.max(1.5, bw - 2 * g), lab = `${x.d.slice(8, 10)}.${x.d.slice(5, 7)}.`; return `<rect x="${bx}" y="${y(x.n)}" width="${w}" height="${Math.max(0, y(0) - y(x.n))}" fill="var(--accent)" rx="2"><title>${lab}: ${x.n} Sitzungen</title></rect>${bw >= 16 || x.n === top ? `<text x="${bx + w / 2}" y="${y(x.n) - 4}" text-anchor="middle" font-size="${bw >= 16 ? 11 : 10}" font-weight="600" fill="var(--fg)">${x.n}</text>` : ""}${i % every === 0 ? `<text x="${bx + w / 2}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${lab}</text>` : ""}`; }).join("")}</svg>`;
   }
+  // Trend unter dem Tagesdiagramm: letzte 7 Tage gegen die 7 Tage davor (ohne die Tage mit Ausreißer-Spitze zu überinterpretieren)
+  function visitDayTrend(days) {
+    if (days.length < 14) return "";
+    const sum = a => a.reduce((q, x) => q + x.n, 0), l7 = days.slice(-7), p7 = days.slice(-14, -7), a = sum(l7), b = sum(p7), top = days.reduce((m, x) => x.n > m.n ? x : m, days[0]), med = days.map(x => x.n).sort((x, y) => x - y)[Math.floor(days.length / 2)];
+    const spike = top.n > med * 3 && top.n >= 40 ? ` Ausreißer: am ${dDE(top.d).slice(0, 6)} waren es ${dec(top.n, 0)} Sitzungen, ein normaler Tag liegt bei etwa ${dec(med, 0)}.` : "";
+    return `<p class="note" style="margin-top:6px"><strong>Trend:</strong> Letzte 7 Tage ${dec(a, 0)} Sitzungen (Ø ${dec(a / 7, 0)} pro Tag), davor ${dec(b, 0)}. ${visitTr(a, b)}${spike}</p>`;
+  }
   const visitPP = (a, b) => { if (!(b > 0)) return ""; const dd = (a - b) * 100; return `<span style="color:var(--${dd > 0.2 ? "good" : dd < -0.2 ? "bad" : "muted"})">${dd > 0.2 ? "▲" : dd < -0.2 ? "▼" : "►"} ${dd > 0 ? "+" : ""}${dec(dd, 1)} Prozentpunkte zum Zeitraum davor</span>`; };
   const visitHere = () => view === "werbung" && mk.tab === "reichweite" && mk.rt === "shop";
   const visitRedraw = () => { if (visitHere()) renderMkt(); else if (view === "shopcheck") renderShop(); };
@@ -5311,11 +5319,11 @@ Schreib auf Deutsch, in einfachen Worten, ohne Fachbegriffe die 5 wichtigsten Ma
     if (ct.length && ctt > 0) ins.push(`<strong>Land:</strong> Die meisten Besucher kommen aus ${b(esc(visitCty(ct[0].k)))} (${pct(visitShare(ct[0].n, ctt))})${ct[1] ? `, danach ${esc(visitCty(ct[1].k))} (${pct(visitShare(ct[1].n, ctt))})` : ""}.`);
     if (tot > 0) ins.push(`<strong>Kaufweg:</strong> Von 100 Besuchen legen ${b(dec(k.cart / tot * 100, 1))} etwas in den Warenkorb und ${b(dec(k.buy / tot * 100, 1))} kaufen.${k.chk >= 5 && k.buy / k.chk < 0.7 ? ` Auffällig: Von ${dec(k.chk, 0)} Besuchen, die bis zur Kasse kamen, haben nur ${dec(k.buy, 0)} gekauft. Schau dir Versandkosten, Zahlarten und Lieferzeit in der Kasse an.` : ""}`);
     const nm = D.names.filter(x => x.name && x.k !== "direct").slice(0, 6);
-    const srcRows = D.src.filter(x => x.n > 0).map(x => [`${esc(VISIT_SRC[x.k] || x.k)}${VISIT_TIP[x.k] ? info(VISIT_TIP[x.k]) : ""}`, x.n]);
-    const stepsF = [["Besuche im Shop", k.ses], ["Etwas in den Warenkorb gelegt", k.cart], ["Zur Kasse gegangen", k.chk], ["Gekauft", k.buy]];
-    const funnel = visitList(stepsF.map(([l, x], i) => [esc(l), x, i > 0 && stepsF[i - 1][1] > 0 ? `${pct(visitShare(x, stepsF[i - 1][1]))} vom Schritt davor` : "", i === 3 ? "--good" : ""]), k.ses);
-    const devRows = dv.map(x => [esc(VISIT_DEV[x.k] || x.k), x.n]);
-    const ctTop = D.cty.slice(0, 5), ctRest = ctt - ctTop.reduce((q, x) => q + x.n, 0), ctRows = ctTop.map(x => [esc(visitCty(x.k)), x.n]).concat(ctRest > 0 ? [["Weitere Länder", ctRest]] : []);
+    const srcRows = D.src.filter(x => x.n > 0).map(x => [`${esc(VISIT_SRC[x.k] || x.k)}${VISIT_TIP[x.k] ? info(VISIT_TIP[x.k]) : ""}`, x.n, visitTr(x.n, x.p)]);
+    const stepsF = [["Besuche im Shop", k.ses, k.pses], ["Etwas in den Warenkorb gelegt", k.cart, k.pcart], ["Zur Kasse gegangen", k.chk, k.pchk], ["Gekauft", k.buy, k.pbuy]];
+    const funnel = visitList(stepsF.map(([l, x, pv], i) => [esc(l), x, [i > 0 && stepsF[i - 1][1] > 0 ? `${pct(visitShare(x, stepsF[i - 1][1]))} vom Schritt davor` : "", visitTr(x, pv)].filter(Boolean).join(" · "), i === 3 ? "--good" : ""]), k.ses);
+    const devRows = dv.map(x => [esc(VISIT_DEV[x.k] || x.k), x.n, visitTr(x.n, x.p)]);
+    const ctTop = D.cty.slice(0, 5), ctRest = ctt - ctTop.reduce((q, x) => q + x.n, 0), ctPrevRest = D.cty.reduce((q, x) => q + (x.p || 0), 0) - ctTop.reduce((q, x) => q + (x.p || 0), 0), ctRows = ctTop.map(x => [esc(visitCty(x.k)), x.n, visitTr(x.n, x.p)]).concat(ctRest > 0 ? [["Weitere Länder", ctRest, visitTr(ctRest, ctPrevRest)]] : []);
     const land = D.land.filter(x => x.n > 0).slice(0, 6);
     const tips = visitTips(D), PRI = { 1: ["Zuerst", "var(--bad)"], 2: ["Danach", "var(--warn)"], 3: ["Nebenbei", "var(--muted)"] }, aiTxt = visitSt.ai[n] || "";
     const tipsBox = `<section class="box"><h2>Was du jetzt tun kannst</h2>
@@ -5332,7 +5340,7 @@ Schreib auf Deutsch, in einfachen Worten, ohne Fachbegriffe die 5 wichtigsten Ma
         ${nm.length ? `<h3>Die wichtigsten Absender</h3>${visitList(nm.map(x => [`<strong>${esc(visitName(x.name))}</strong> <span class="note">${esc(VISIT_SRC[x.k] || x.k)}</span>`, x.n]), tot)}` : ""}</section>
       <section class="box"><h2>Was machen die Besucher im Shop?</h2>${funnel}
         <p class="note">Der Kaufweg zählt nur Besuche, die Shopify messen konnte. Die Bestellungen oben umfassen alle Bestellungen in Shopify und können deshalb höher sein.</p></section>
-      <section class="box"><h2>Besuche pro Tag</h2>${visitDays(D.day)}<p class="note">Sitzungen pro Tag. Der heutige Tag fehlt, weil er noch nicht vorbei ist.</p></section>
+      <section class="box"><h2>Besuche pro Tag</h2>${visitDays(D.day)}<p class="note">Sitzungen pro Tag. Der heutige Tag fehlt, weil er noch nicht vorbei ist.</p>${visitDayTrend(D.day)}</section>
       <div class="anagrid"><section class="box"><h2>Womit besuchen sie dich?</h2>${devRows.length ? visitList(devRows, dt) : `<p class="note">Keine Daten.</p>`}</section>
         <section class="box"><h2>Aus welchen Ländern?</h2>${ctRows.length ? visitList(ctRows, ctt) : `<p class="note">Keine Daten.</p>`}</section></div>
       ${land.length ? `<section class="box"><h2>Mit welcher Seite fangen sie an?</h2>${visitList(land.map(x => { const [l, p] = visitPage(x.k); return [`<strong>${esc(l)}</strong>`, x.n, p ? `<span class="num" style="word-break:break-all">${esc(shortT(p, 80))}</span>` : ""]; }), tot)}</section>` : ""}
