@@ -6714,15 +6714,16 @@ Claude:`;
         <div class="btns">${neuAsk("del", d.id, live || dr ? "Aus der Liste entfernen" : "Verwerfen", "danger", false)}</div>
       </div></details></section>`;
   }
+  const neuDone = d => d.st === "live" || d.st === "entwurf" || (!!d.titel && neuUi.focus !== d.id);
   function renderNeu() {
     neuMigrate(); const L = NEU(); if (!L.length) L.push(neuBlank()); L.forEach(neuSync);
     const gen = L.filter(d => d.kurz.trim() && !d.titel).length, rdy = L.filter(d => d.st !== "live" && d.st !== "entwurf" && neuReady(d)).length;
     const ae = document.activeElement, fk = ae && ae.dataset && ae.dataset.nd, fs = fk && ae.selectionStart, fe = fk && ae.selectionEnd, sy = window.scrollY;
     $("view").innerHTML = `<div class="row"><h1>Produkte hinzufügen</h1></div>
       <p class="note">So geht es schnell: Fotos hochladen, in ein paar Worten sagen, was es ist, Preis eintragen, <strong>Texte erzeugen</strong> lassen (Titel, Beschreibung, SEO-Titel, Meta, Tags, Alt-Texte). Dann durchlesen und als <strong>Entwurf</strong> oder direkt <strong>live</strong> nach Shopify schicken. Die Fotos gehen dabei mit.</p>
-      <div class="btns" style="margin-bottom:12px"><button type="button" class="btn primary" data-nd-act="add:1">+ Neues Produkt</button><button type="button" class="btn" data-nd-act="add:5">+ 5 Produkte</button>${gen > 1 ? `<button type="button" class="btn" data-nd-act="genall:1" ${neuUi.bulk ? "disabled" : ""}>✨ Alle Texte erzeugen (${gen})</button>` : ""}${rdy > 1 ? `<button type="button" class="btn" data-nd-act="draftall:1" ${neuUi.bulk ? "disabled" : ""}>Alle fertigen als Entwurf anlegen (${rdy})</button>` : ""}</div>
+      <div class="btns" style="margin-bottom:12px"><button type="button" class="btn primary" data-nd-act="add:1">+ Neues Produkt</button>${gen > 1 ? `<button type="button" class="btn" data-nd-act="genall:1" ${neuUi.bulk ? "disabled" : ""}>✨ Alle Texte erzeugen (${gen})</button>` : ""}${rdy > 1 ? `<button type="button" class="btn" data-nd-act="draftall:1" ${neuUi.bulk ? "disabled" : ""}>Alle fertigen als Entwurf anlegen (${rdy})</button>` : ""}</div>
       ${neuUi.bulk ? `<p class="note">${esc(neuUi.bulk)}</p>` : ""}
-      ${L.length ? `<div class="stack">${L.map(d => neuCard(d, d.st !== "live" && (!d.titel || neuUi.focus === d.id))).join("")}</div>` : `<section class="box"><p>Noch kein Produkt. Klick auf „+ Neues Produkt“.</p></section>`}`;
+      ${L.length ? `<div class="stack">${[...L].reverse().sort((x, y) => (neuDone(x) ? 1 : 0) - (neuDone(y) ? 1 : 0)).map(d => neuCard(d, d.st !== "live" && (!d.titel || neuUi.focus === d.id))).join("")}</div>` : `<section class="box"><p>Noch kein Produkt. Klick auf „+ Neues Produkt“.</p></section>`}`;
     if (fk) { const el = [...document.querySelectorAll("[data-nd]")].find(x => x.dataset.nd === fk); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(fs, fe); } catch (er) { /* kein Textfeld */ } } }
     window.scrollTo(0, sy);
   }
@@ -6847,7 +6848,7 @@ Claude:`;
     if (t.dataset.ndRm) { const [id, j] = t.dataset.ndRm.split(":"), d = neuGet(id), x = d && d.fotos[+j]; if (!x) return; d.fotos.splice(+j, 1); neuUi.focus = id; saveSettings(); renderNeu(); try { const as = await window.claude.use("assets"); if (as) await as.delete(x.id); } catch (er) { /* war schon weg */ } return; }
     if (t.dataset.ndMain) { const [id, j] = t.dataset.ndMain.split(":"), d = neuGet(id); if (!d) return; d.fotos.unshift(d.fotos.splice(+j, 1)[0]); neuUi.focus = id; saveSettings(); return renderNeu(); }
     const [act, id] = t.dataset.ndAct.split(":"), d = neuGet(id);
-    if (act === "add") { for (let k = 0; k < +id; k++) NEU().push(neuBlank()); neuUi.focus = NEU()[NEU().length - +id].id; saveSettings(); return renderNeu(); }
+    if (act === "add") { for (let k = 0; k < +id; k++) NEU().push(neuBlank()); neuUi.focus = NEU()[NEU().length - +id].id; saveSettings(); renderNeu(); return window.scrollTo(0, 0); }
     if (act === "gen" && d) return neuGen(d);
     if (act === "vadd" && d) { d.v.push(neuVRow()); neuUi.focus = id; saveSettings(); return renderNeu(); }
     if (act === "vdel" && d) { d.v.splice(+t.dataset.j, 1); if (!d.v.length) d.v.push(neuVRow()); neuUi.focus = id; saveSettings(); return renderNeu(); }
