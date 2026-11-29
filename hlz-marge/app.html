@@ -6711,7 +6711,7 @@ Claude:`;
           <div style="border-top:1px dashed var(--line);padding-top:10px"><strong>C · Meine Artikelliste (Preise &amp; Marge)</strong> <span class="note">Legt pro Variante einen Artikel an mit Preis, SKU, Gewicht und Karton. Holz, Teile und Zeit trägst du dort danach ein, dann rechnet die App die Marge.</span>
             <div class="btns" style="margin-top:6px"><button type="button" class="btn" data-nd-act="arts:${d.id}" ${(d.arts || []).length ? "disabled" : ""}>${(d.arts || []).length ? "✓ Schon angelegt" : "In Artikelliste übernehmen"}</button>${(d.arts || []).map(id => A.find(a => a.id === id)).filter(Boolean).map(a => `<a class="btn" href="#artikel-${a.id}">${esc(shortT(a.name, 28))} öffnen</a>`).join("")}</div></div>
           ${msg ? `<p class="note" style="margin:0;color:var(--${/^✓/.test(msg) ? "good" : "bad"})">${esc(msg)}</p>` : ""}`)}
-        <div class="btns">${neuAsk("del", d.id, live || dr ? "Aus der Liste entfernen" : "Verwerfen", "danger", false)}</div>
+        <div class="btns"><button type="button" class="btn" data-nd-act="dup:${d.id}">⧉ Als Vorlage kopieren</button>${neuAsk("del", d.id, live || dr ? "Aus der Liste entfernen" : "Verwerfen", "danger", false)}</div>
       </div></details></section>`;
   }
   const neuDone = d => d.st === "live" || d.st === "entwurf" || (!!d.titel && neuUi.focus !== d.id);
@@ -6856,6 +6856,7 @@ Claude:`;
     if (act === "billbee" && d) return neuBillbee(d);
     if (act === "arts" && d) return neuArticles(d);
     if (act === "draft" && d) return neuCreate(d, false);
+    if (act === "dup" && d) { const n = neuBlank(); Object.assign(n, clone(d), { id: n.id, made: n.made, fotos: [], st: "", pid: "", num: "", arts: [] }); n.v.forEach(r => { r.sku = ""; r.ean = ""; }); n.sku = ""; NEU().push(n); neuUi.focus = n.id; saveSettings(); renderNeu(); window.scrollTo(0, 0); return toast("Kopie angelegt. Fotos, SKU und Namen neu eintragen, Texte bei Bedarf neu erzeugen."); }
     if ((act === "live" || act === "del") && d) { neuUi.ask = act + ":" + id; neuUi.focus = id; return renderNeu(); }
     if (act === "askno") { neuUi.ask = ""; return renderNeu(); }
     if (act === "liveok" && d) { neuUi.ask = ""; return neuCreate(d, true); }
