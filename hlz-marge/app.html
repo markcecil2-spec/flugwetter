@@ -6618,8 +6618,9 @@ Claude:`;
   // ---------- Produkte hinzufügen: Fotos + Stichworte → Shopify-Produkt (Entwurf oder live) ----------
   const NEU = () => (S.neu = S.neu || []);
   const neuUi = { busy: {}, msg: {}, bulk: "", prog: {} };
-  const neuBlank = () => ({ id: uid(), fotos: [], kurz: "", preis: "", sku: "", opt: "", vars: "", titel: "", beschr: "", seoT: "", seoD: "", tags: "", typ: "", alts: "", st: "", pid: "", num: "", made: Date.now() });
-  const neuVars = d => String(d.vars || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+  const neuVRow = (o) => Object.assign({ name: "", price: "", sku: "", ean: "", cost: "", pL: "", pB: "", pH: "", pg: "", kL: "", kB: "", kH: "", kg: "" }, o || {});
+  const neuBlank = () => ({ id: uid(), fotos: [], kurz: "", preis: "", sku: "", opt: "", vars: "", v: [neuVRow()], arts: [], titel: "", beschr: "", seoT: "", seoD: "", tags: "", typ: "", alts: "", st: "", pid: "", num: "", made: Date.now() });
+  const neuVarsOld = d => String(d.vars || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => {
     const pr = x => String(x || "").replace(/[^0-9.,]/g, "").replace(",", ".");
     if (l.includes("|")) { const p = l.split("|").map(x => x.trim()); return { name: p[0], price: pr(p[1]), sku: p[2] || "" }; }
     const m = l.match(/^(.*?)[\s:=;-]+(\d+(?:[.,]\d+)?)\s*(?:€|eur|euro)?\s*$/i); if (!m) return { name: l, price: "", sku: "" };
@@ -6627,6 +6628,9 @@ Claude:`;
     if (/^[A-Za-z0-9]+(-[A-Za-z0-9]+)+$/.test(left)) { const z = left.match(/-(\d{2,3})$/); return { name: z ? z[1] + " cm" : left, price, sku: left }; }
     return { name: left, price, sku: "" };
   }).filter(x => x.name);
+  const neuMigrateV = d => { if (d.v && d.v.length) return; const o = neuVarsOld(d); d.v = o.length ? o.map(x => neuVRow(x)) : [neuVRow({ price: d.preis || "", sku: d.sku || "" })]; if (!d.arts) d.arts = []; };
+  const neuSync = d => { if (!d.v) neuMigrateV(d); if (d.v.length === 1) { d.preis = d.v[0].price; d.sku = d.v[0].sku; } };
+  const neuVars = d => { neuSync(d); return d.v.length > 1 ? d.v.map(x => ({ name: String(x.name || "").trim(), price: String(x.price || "").replace(/[^0-9.,]/g, "").replace(",", "."), sku: String(x.sku || "").trim() })).filter(x => x.name) : []; };
   const neuReady = d => d.titel.trim() && (neuVars(d).length ? neuVars(d).every(x => x.price) : String(d.preis).trim());
   const neuMiss = d => { const m = [!d.titel.trim() ? "Titel (erst „Texte erzeugen“ klicken)" : "", !neuReady(d) && d.titel.trim() ? (neuVars(d).length ? "Preis bei jeder Variante" : "Preis") : ""].filter(Boolean); return m.length ? "Veröffentlichen geht erst, wenn das ausgefüllt ist: " + m.join(", ") + "." : ""; };
   const neuAsk = (act, id, label, cls, off) => neuUi.ask === act + ":" + id ? `<span class="btns" style="flex-wrap:nowrap"><button type="button" class="btn primary" data-nd-act="${act}ok:${id}" aria-label="Bestätigen" title="Ja">✓</button><button type="button" class="btn" data-nd-act="askno:${id}" aria-label="Abbrechen" title="Abbrechen">✕</button></span>` : `<button type="button" class="btn ${cls}" data-nd-act="${act}:${id}" ${off ? "disabled" : ""}>${label}</button>`;
@@ -6636,44 +6640,82 @@ Claude:`;
     (S.gravuren || []).filter(r => r && (r.m || r.sku || r.t)).forEach(r => { const d = neuBlank(); d.kurz = [r.m ? "Schlüsselbrett mit Gravur " + r.m : "", r.d, r.n].filter(Boolean).join(". "); d.titel = r.t || ""; d.beschr = r.d || ""; d.fotos = r.fotos || []; const base = String(r.sku || "").replace(/-+$/, "").replace(/-(20|30|40)$/, ""); d.opt = "Länge"; d.vars = [["20", r.p20], ["30", r.p30], ["40", r.p40]].map(([l, p]) => `${l} cm | ${p || ""} | ${base ? base + "-" + l : ""}`).join("\n"); NEU().push(d); });
     saveSettings();
   }
+  const neuOk = (r, ks) => ks.every(k => v(r[k]) > 0);
+  const neuStepsOf = d => { neuSync(d); const multi = d.v.length > 1; return [
+    { n: 1, t: "Fotos & Idee", ok: (d.fotos || []).length > 0 && !!d.kurz.trim() },
+    { n: 2, t: "Varianten & Preise", ok: d.v.every(r => String(r.price).trim() && (!multi || String(r.name).trim())) },
+    { n: 3, t: "Maße & Gewicht", ok: d.v.every(r => neuOk(r, ["pL", "pB", "pH", "pg", "kL", "kB", "kH", "kg"])) },
+    { n: 4, t: "Texte", ok: !!d.titel.trim() },
+    { n: 5, t: "Rausschicken", ok: d.st === "live" || d.st === "entwurf" } ]; };
+  const neuStepsBar = d => `<div style="display:flex;gap:6px;flex-wrap:wrap">${neuStepsOf(d).map(x => `<span class="chip" style="${x.ok ? "color:var(--good)" : "color:var(--muted)"}">${x.ok ? "✓" : x.n} ${x.t}</span>`).join("")}</div>`;
+  const neuShipHint = r => {
+    if (!(v(r.kg) > 0 && v(r.kL) > 0 && v(r.kB) > 0 && v(r.kH) > 0)) return `<span class="note">Trag Karton und Versandgewicht ein, dann sage ich dir, welche DHL-Stufe passt.</span>`;
+    try { const pk = pickShip({ weight: String(v(r.kg)), pkL: r.kL, pkB: r.kB, pkH: r.kH, shipMode: "auto" }); return pk.chosen ? `<span class="note">Passt in: <strong>${esc(pk.chosen.o.n)}</strong>, Porto ca. ${eur(shipP(pk.chosen.o))}.</span>` : `<span class="note" style="color:var(--bad)">Passt in keine deiner DHL-Stufen (Gewicht oder Maße zu groß). Prüf die Werte oder die Versandstufen in den Einstellungen.</span>`; } catch (e) { return ""; }
+  };
   function neuCard(d, open) {
-    const busy = neuUi.busy[d.id], msg = neuUi.msg[d.id] || "", fo = d.fotos || [], live = d.st === "live", dr = d.st === "entwurf";
+    neuSync(d);
+    const busy = neuUi.busy[d.id], msg = neuUi.msg[d.id] || "", fo = d.fotos || [], live = d.st === "live", dr = d.st === "entwurf", multi = d.v.length > 1, st = neuStepsOf(d);
     const f = (label, inner) => `<div class="field"><label>${label}</label>${inner}</div>`;
     const inp = (k, ph, extra) => `<div class="inp"><input type="text" data-nd="${d.id}:${k}" value="${esc(d[k] || "")}" placeholder="${esc(ph || "")}" ${extra || ""}></div>`;
+    const iv = (i, k, ph, mode) => `<div class="inp"><input type="text" inputmode="${mode || "decimal"}" data-nv="${d.id}:${i}:${k}" value="${esc(d.v[i][k] || "")}" placeholder="${esc(ph || "")}"></div>`;
+    const tri = (i, a, b, c) => `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${iv(i, a, "Länge")}${iv(i, b, "Breite")}${iv(i, c, "Höhe")}</div>`;
     const cnt = (k, n) => `<span class="note num" id="ndc-${d.id}-${k}">${(d[k] || "").length}/${n}</span>`;
     const adm = d.num ? `https://admin.shopify.com/store/hlzladen/products/${d.num}` : "";
     const chip = live ? '<span class="chip" style="color:var(--good)">Live</span>' : dr ? '<span class="chip" style="color:var(--warn)">Entwurf in Shopify</span>' : d.titel ? '<span class="chip">Texte fertig</span>' : "";
+    const step = (n, title, help, inner) => { const ok = st[n - 1].ok; return `<section style="border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:12px"><div style="display:flex;gap:12px;align-items:flex-start"><span class="abc" style="flex:none;${ok ? "color:var(--good)" : ""}" id="nd-ab-${d.id}-${n}">${ok ? "✓" : n}</span><div><h3 style="margin:0">${title}</h3><p class="note" style="margin:2px 0 0">${help}</p></div></div>${inner}</section>`; };
+    const vname = (r, i) => multi ? (String(r.name).trim() || "Variante " + (i + 1)) : "dein Produkt";
+    const vrow = (r, i) => `<div style="border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px">
+        <div class="grid3">${multi ? f("Name der Variante", iv(i, "name", "z. B. 40 cm", "text")) : ""}${f("Preis (€, brutto)", iv(i, "price", "z. B. 59"))}${f("SKU (Artikelnummer)", iv(i, "sku", "z. B. TAVERO-40", "text"))}</div>
+        ${multi ? `<div><button type="button" class="btn" data-nd-act="vdel:${d.id}" data-j="${i}">× Diese Variante entfernen</button></div>` : ""}</div>`;
+    const vcard = (r, i) => `<div style="border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px">
+        <strong>Maße und Gewicht für: ${esc(vname(r, i))}</strong>
+        <div class="grid2">${f("Fertiges Produkt: Länge × Breite × Höhe (cm)", tri(i, "pL", "pB", "pH"))}${f("Produktgewicht (g)", iv(i, "pg", "z. B. 850"))}</div>
+        <div class="grid2">${f("Im Karton: Länge × Breite × Höhe (cm)", tri(i, "kL", "kB", "kH"))}${f("Versandgewicht mit Karton und Füllung (g)", iv(i, "kg", "z. B. 1200"))}</div>
+        <div id="nv-ship-${d.id}-${i}">${neuShipHint(r)}</div>
+        <details><summary class="note" style="cursor:pointer">Optional: Herstellkosten und EAN</summary><div class="grid2" style="margin-top:8px">${f("Herstell-/Einkaufspreis (€, netto)", iv(i, "cost", "z. B. 18,50"))}${f("EAN / GTIN", iv(i, "ean", "leer lassen, wenn keine", "text"))}</div></details>
+        ${multi && i === 0 ? `<div><button type="button" class="btn" data-nd-act="vcopy:${d.id}" data-j="0">Diese Werte in die leeren Felder der anderen Varianten übernehmen</button> <span class="note">(spart Tipparbeit, danach nur noch die Unterschiede ändern)</span></div>` : ""}
+      </div>`;
     return `<section class="box" style="gap:10px;padding:12px${live ? ";border-color:var(--good)" : ""}"><details ${open ? "open" : ""}>
       <summary style="display:flex;gap:10px;align-items:center;cursor:pointer">${fo[0] ? `<img src="${esc(fo[0].url)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px">` : ""}<strong style="flex:1;min-width:0">${esc(d.titel || d.kurz || "Neues Produkt")}</strong> ${chip}</summary>
-      <div style="display:grid;gap:12px;margin-top:12px">
-        <div><span class="label">1 · Fotos</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">${fo.map((x, j) => `<div style="position:relative"><img src="${esc(x.url)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line)"><button type="button" class="x" data-nd-rm="${d.id}:${j}" aria-label="Foto entfernen" style="position:absolute;top:2px;right:2px">×</button>${j === 0 ? '<span class="pill muted" style="position:absolute;left:2px;bottom:2px;font-size:10px">Hauptbild</span>' : `<button type="button" class="btn" data-nd-main="${d.id}:${j}" style="position:absolute;left:2px;bottom:2px;padding:0 6px;font-size:11px">★ Haupt</button>`}</div>`).join("") || '<span class="note">Noch keine Fotos.</span>'}</div>
+      <div style="display:grid;gap:14px;margin-top:12px">
+        <div id="nd-steps-${d.id}">${neuStepsBar(d)}</div>
+        ${step(1, "Fotos und Idee", "Lad die Fotos hoch und schreib in Stichworten, was es ist. Daraus macht Claude später die Texte.", `
+          <div><div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px">${fo.map((x, j) => `<div style="position:relative"><img src="${esc(x.url)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line)"><button type="button" class="x" data-nd-rm="${d.id}:${j}" aria-label="Foto entfernen" style="position:absolute;top:2px;right:2px">×</button>${j === 0 ? '<span class="pill muted" style="position:absolute;left:2px;bottom:2px;font-size:10px">Hauptbild</span>' : `<button type="button" class="btn" data-nd-main="${d.id}:${j}" style="position:absolute;left:2px;bottom:2px;padding:0 6px;font-size:11px">★ Haupt</button>`}</div>`).join("") || '<span class="note">Noch keine Fotos.</span>'}</div>
           <label class="btn" style="cursor:pointer;display:inline-block">+ Fotos hochladen<input type="file" accept="image/*" multiple hidden data-nd-file="${d.id}"></label></div>
-        ${f("2 · Was ist das? (Stichworte reichen: Art, Material, Maße, Besonderheit, Anlass)", `<div class="inp"><textarea rows="3" data-nd="${d.id}:kurz" placeholder="z. B. Schlüsselbrett aus Eiche, 5 schwarze Haken, Gravur Stuttgart-Skyline, Geschenk zum Einzug">${esc(d.kurz || "")}</textarea></div>`)}
-        <div class="grid3">${f("3 · Preis € (wenn nur eine Variante)", inp("preis", "z. B. 39"))}${f("SKU (wenn nur eine Variante)", inp("sku", "z. B. KEYBRD-01-FUCHS"))}${f("Produktart (Typ)", inp("typ", "z. B. Schlüsselbrett"))}</div>
-        <div class="grid2">${f("Mehrere Varianten? Name der Option", inp("opt", "z. B. Länge"))}${f("Varianten, eine pro Zeile: Name | Preis | SKU", `<div class="inp"><textarea rows="3" data-nd="${d.id}:vars" placeholder="20 cm | 39 | KEYBRD-01-FUCHS-20&#10;30 cm | 45 | KEYBRD-01-FUCHS-30">${esc(d.vars || "")}</textarea></div>`)}</div>
-        <div class="btns"><button type="button" class="btn primary" data-nd-act="gen:${d.id}" ${busy || !d.kurz.trim() ? "disabled" : ""}>${busy === "gen" ? "Claude schreibt …" : d.titel ? "✨ Texte neu erzeugen" : "✨ Texte erzeugen"}</button></div>
-        ${d.titel || d.beschr ? `<div style="display:grid;gap:10px;border-top:1px dashed var(--line);padding-top:12px"><span class="label">4 · Prüfen und ändern</span>
-          ${f("Produkttitel " + cnt("titel", 70), inp("titel", "", `data-cnt="titel:70"`))}
-          ${f("Beschreibung", `<div class="inp"><textarea rows="9" data-nd="${d.id}:beschr">${esc(d.beschr || "")}</textarea></div>`)}
-          <div class="grid2">${f("SEO-Titel " + cnt("seoT", 60), inp("seoT", "", `data-cnt="seoT:60"`))}${f("Produktart", inp("typ", ""))}</div>
-          ${f("Meta-Beschreibung " + cnt("seoD", 155), `<div class="inp"><textarea rows="2" data-nd="${d.id}:seoD" data-cnt="seoD:155">${esc(d.seoD || "")}</textarea></div>`)}
-          ${f("Tags (mit Komma getrennt)", inp("tags", ""))}
-          ${f("Alt-Texte für die Fotos (eine Zeile pro Foto)", `<div class="inp"><textarea rows="2" data-nd="${d.id}:alts">${esc(d.alts || "")}</textarea></div>`)}
-        </div>` : ""}
-        ${neuUi.prog[d.id] ? `<div style="margin:6px 0"><div style="height:10px;border-radius:6px;background:var(--line,#e4e1d8);overflow:hidden"><div style="height:100%;width:${neuUi.prog[d.id].pct}%;background:var(--good,#2f6b4f);border-radius:6px;transition:width .4s"></div></div><p class="note" style="margin:4px 0 0">${esc(neuUi.prog[d.id].txt)}</p></div>` : ""}
-        ${msg ? `<p class="note" style="margin:0;color:var(--${/^✓/.test(msg) ? "good" : "bad"})">${esc(msg)}</p>` : ""}
-        ${adm ? `<p style="margin:0"><a href="${adm}" target="_blank" rel="noopener">In Shopify öffnen ↗</a> <span class="note">${live ? "Das Produkt ist live." : "Als Entwurf gespeichert, noch nicht sichtbar."} Änderungen an Texten und Preisen ab jetzt bitte direkt in Shopify.</span></p>` : ""}
-        <p id="nd-hint-${d.id}" style="margin:0;color:var(--bad);font-weight:600">${live ? "" : neuMiss(d)}</p>
-        <div class="btns">
-          ${!live && !dr ? `<button type="button" class="btn" data-nd-act="draft:${d.id}" ${busy || !neuReady(d) ? "disabled" : ""}>${busy === "draft" ? "Lege an …" : "Als Entwurf in Shopify anlegen"}</button>` : ""}
-          ${!live ? neuAsk("live", d.id, busy === "live" ? "Veröffentliche …" : dr ? "Jetzt veröffentlichen" : "Direkt veröffentlichen", "primary", busy || !neuReady(d)) : ""}
-          ${neuAsk("del", d.id, live || dr ? "Aus der Liste entfernen" : "Verwerfen", "danger", false)}
-        </div>
+          ${f("Was ist das? (Art, Material, Besonderheit, Anlass)", `<div class="inp"><textarea rows="3" data-nd="${d.id}:kurz" placeholder="z. B. Schlüsselbrett aus Eiche, 5 schwarze Haken, Gravur Stuttgart-Skyline, Geschenk zum Einzug">${esc(d.kurz || "")}</textarea></div>`)}
+          ${f("Produktart (ein Wort, z. B. Schlüsselbrett, Garderobe, Regal)", inp("typ", "z. B. Schlüsselbrett"))}`)}
+        ${step(2, "Varianten und Preise", "Gibt es das Produkt nur in einer Ausführung, trag hier einfach Preis und SKU ein. Gibt es mehrere Größen oder Farben, leg unten eine Variante pro Größe an.", `
+          ${multi ? f("Wonach unterscheiden sich die Varianten? (Name der Auswahl)", inp("opt", "z. B. Länge, Farbe")) : ""}
+          <div style="display:grid;gap:10px">${d.v.map(vrow).join("")}</div>
+          <div class="btns"><button type="button" class="btn" data-nd-act="vadd:${d.id}">+ Weitere Variante (z. B. andere Größe)</button></div>`)}
+        ${step(3, "Maße, Gewicht und Verpackung", "Das braucht Billbee fürs Versandlabel, und es steht später korrekt in Shopify und im Text. Gewicht in Gramm, Maße in Zentimeter. „Fertiges Produkt“ ist die Ware selbst, „Im Karton“ ist das Paket, wie es zu DHL geht.", `
+          <div style="display:grid;gap:12px">${d.v.map(vcard).join("")}</div>`)}
+        ${step(4, "Texte erzeugen und prüfen", "Claude schreibt Titel, Beschreibung, SEO-Titel, Meta, Tags und Alt-Texte aus deinen Stichworten und den Maßen. Danach liest du kurz drüber.", `
+          <div class="btns"><button type="button" class="btn primary" data-nd-act="gen:${d.id}" ${busy || !d.kurz.trim() ? "disabled" : ""}>${busy === "gen" ? "Claude schreibt …" : d.titel ? "✨ Texte neu erzeugen" : "✨ Texte erzeugen"}</button>${d.kurz.trim() ? "" : ' <span class="note">Erst in Schritt 1 ein paar Stichworte eintragen.</span>'}</div>
+          ${`<div style="display:grid;gap:10px">
+            ${f("Produkttitel " + cnt("titel", 70), inp("titel", "", `data-cnt="titel:70"`))}
+            ${f("Beschreibung", `<div class="inp"><textarea rows="9" data-nd="${d.id}:beschr">${esc(d.beschr || "")}</textarea></div>`)}
+            <div class="grid2">${f("SEO-Titel " + cnt("seoT", 60), inp("seoT", "", `data-cnt="seoT:60"`))}${f("Produktart", inp("typ", ""))}</div>
+            ${f("Meta-Beschreibung " + cnt("seoD", 155), `<div class="inp"><textarea rows="2" data-nd="${d.id}:seoD" data-cnt="seoD:155">${esc(d.seoD || "")}</textarea></div>`)}
+            ${f("Tags (mit Komma getrennt)", inp("tags", ""))}
+            ${f("Alt-Texte für die Fotos (eine Zeile pro Foto)", `<div class="inp"><textarea rows="2" data-nd="${d.id}:alts">${esc(d.alts || "")}</textarea></div>`)}
+          </div>`}`)}
+        ${step(5, "Rausschicken", "Jetzt geht das Produkt dahin, wo du es brauchst. Die drei Punkte sind unabhängig, nimm was du brauchst.", `
+          ${neuUi.prog[d.id] ? `<div style="margin:0"><div style="height:10px;border-radius:6px;background:var(--line,#e4e1d8);overflow:hidden"><div style="height:100%;width:${neuUi.prog[d.id].pct}%;background:var(--good,#2f6b4f);border-radius:6px;transition:width .4s"></div></div><p class="note" style="margin:4px 0 0">${esc(neuUi.prog[d.id].txt)}</p></div>` : ""}
+          <div style="border-top:1px dashed var(--line);padding-top:10px"><strong>A · Shopify</strong> <span class="note">Titel, Texte, Fotos, Preise, SKUs und Gewicht. Erst als Entwurf anlegen, dann prüfen, dann veröffentlichen.</span>
+            <p id="nd-hint-${d.id}" style="margin:6px 0;color:var(--bad);font-weight:600">${live ? "" : neuMiss(d)}</p>
+            ${adm ? `<p style="margin:6px 0"><a href="${adm}" target="_blank" rel="noopener">In Shopify öffnen ↗</a> <span class="note">${live ? "Das Produkt ist live." : "Als Entwurf gespeichert, noch nicht sichtbar."} Änderungen an Texten und Preisen ab jetzt bitte direkt in Shopify.</span></p>` : ""}
+            <div class="btns">${!live && !dr ? `<button type="button" class="btn" data-nd-act="draft:${d.id}" ${busy || !neuReady(d) ? "disabled" : ""}>${busy === "draft" ? "Lege an …" : "Als Entwurf in Shopify anlegen"}</button>` : ""}${!live ? neuAsk("live", d.id, busy === "live" ? "Veröffentliche …" : dr ? "Jetzt veröffentlichen" : "Direkt veröffentlichen", "primary", busy || !neuReady(d)) : ""}</div></div>
+          <div style="border-top:1px dashed var(--line);padding-top:10px"><strong>B · Billbee</strong> <span class="note">Datei mit SKU, Titel, Preis, Gewicht, Produkt- und Kartonmaßen (CSV, Semikolon). In Billbee über den Artikel-Import hochladen und die Spalten zuordnen. Voraussetzung: Preis, SKU, Maße und Gewicht sind ausgefüllt.</span>
+            <div class="btns" style="margin-top:6px"><button type="button" class="btn" data-nd-act="billbee:${d.id}">Billbee-Datei herunterladen</button></div></div>
+          <div style="border-top:1px dashed var(--line);padding-top:10px"><strong>C · Meine Artikelliste (Preise &amp; Marge)</strong> <span class="note">Legt pro Variante einen Artikel an mit Preis, SKU, Gewicht und Karton. Holz, Teile und Zeit trägst du dort danach ein, dann rechnet die App die Marge.</span>
+            <div class="btns" style="margin-top:6px"><button type="button" class="btn" data-nd-act="arts:${d.id}" ${(d.arts || []).length ? "disabled" : ""}>${(d.arts || []).length ? "✓ Schon angelegt" : "In Artikelliste übernehmen"}</button>${(d.arts || []).map(id => A.find(a => a.id === id)).filter(Boolean).map(a => `<a class="btn" href="#artikel-${a.id}">${esc(shortT(a.name, 28))} öffnen</a>`).join("")}</div></div>
+          ${msg ? `<p class="note" style="margin:0;color:var(--${/^✓/.test(msg) ? "good" : "bad"})">${esc(msg)}</p>` : ""}`)}
+        <div class="btns">${neuAsk("del", d.id, live || dr ? "Aus der Liste entfernen" : "Verwerfen", "danger", false)}</div>
       </div></details></section>`;
   }
   function renderNeu() {
-    neuMigrate(); const L = NEU(); if (!L.length) L.push(neuBlank());
+    neuMigrate(); const L = NEU(); if (!L.length) L.push(neuBlank()); L.forEach(neuSync);
     const gen = L.filter(d => d.kurz.trim() && !d.titel).length, rdy = L.filter(d => d.st !== "live" && d.st !== "entwurf" && neuReady(d)).length;
     const ae = document.activeElement, fk = ae && ae.dataset && ae.dataset.nd, fs = fk && ae.selectionStart, fe = fk && ae.selectionEnd, sy = window.scrollY;
     $("view").innerHTML = `<div class="row"><h1>Produkte hinzufügen</h1></div>
@@ -6704,7 +6746,7 @@ Claude:`;
     const sample = await getSample(); if (!sample) { neuUi.msg[d.id] = "Claude ist hier nicht verfügbar (nicht angemeldet?)."; return renderNeu(); }
     neuUi.focus = d.id; neuUi.busy[d.id] = "gen"; neuUi.msg[d.id] = ""; renderNeu();
     const vs = neuVars(d), n = Math.max(d.fotos.length, 1);
-    const prompt = `Du bist SEO- und Texterexperte für kleine deutsche Online-Shops. Schreib die Produktseite für einen neuen Artikel im Shopify-Shop HLZLaden (handgefertigte Wohnaccessoires aus Eiche und Buche, Garderoben, Schlüsselbretter, Regale, Deko, teils mit Lasergravur, Versand aus Deutschland).\n\nAngaben des Inhabers (nur das ist gesichert): ${d.kurz.trim()}\nAnzahl Fotos: ${n}\n\nRegeln:\n- Schreib in die Beschreibung (und Meta) KEINE Preise und KEINE Größen-/Varianten-Auswahl wie „drei Größen zur Auswahl“ oder „20, 30 und 40 cm“. Auch KEINE Artikelnummern/SKUs (z. B. KEYBRD-01-HIRSCH-20), nirgends im Text. Die Varianten und Preise legt der Shop selbst an. Maße nur nennen, wenn sie in den Angaben des Inhabers als feste Produktmaße stehen.\n- Erfinde keine Eigenschaften, Maße, Materialien oder Pflegehinweise, die nicht in den Angaben stehen. Fehlt etwas, lass es weg.\n- Titel 60 bis 70 Zeichen, Hauptbegriff (Produktart plus Material) vorne, dann Besonderheit oder Anlass. Kein Großschreiben ganzer Wörter.\n- Beschreibung 600 bis 1100 Zeichen, reiner Text: kurzer Einstieg mit Nutzen und Hauptbegriff, Leerzeile, dann Spiegelstriche mit "- " (Material, Größen, Besonderheiten), Leerzeile, ein Satz zu Geschenk und Handarbeit. Keine Sternchen, kein HTML.\n- SEO-Titel höchstens 60 Zeichen, Meta-Beschreibung höchstens 155 Zeichen mit Nutzen und Aufforderung.\n- 8 bis 12 Tags, klein geschrieben, Begriffe, die Käufer wirklich eintippen, jeweils höchstens 30 Zeichen.\n- Produktart als ein Wort oder zwei (z. B. Schlüsselbrett, Garderobe, Regal).\n- Genau ${n} Alt-Texte (je einer pro Foto, 60 bis 110 Zeichen, beschreiben was auf dem Foto sein dürfte, ohne Erfundenes).\nAntworte NUR mit JSON: {"titel":"","beschreibung":"","seoTitel":"","meta":"","tags":[""],"typ":"","alts":[""]}`;
+    const prompt = `Du bist SEO- und Texterexperte für kleine deutsche Online-Shops. Schreib die Produktseite für einen neuen Artikel im Shopify-Shop HLZLaden (handgefertigte Wohnaccessoires aus Eiche und Buche, Garderoben, Schlüsselbretter, Regale, Deko, teils mit Lasergravur, Versand aus Deutschland).\n\nAngaben des Inhabers (nur das ist gesichert): ${d.kurz.trim()}${neuFacts(d)}\nAnzahl Fotos: ${n}\n\nRegeln:\n- Schreib in die Beschreibung (und Meta) KEINE Preise und KEINE Größen-/Varianten-Auswahl wie „drei Größen zur Auswahl“ oder „20, 30 und 40 cm“. Auch KEINE Artikelnummern/SKUs (z. B. KEYBRD-01-HIRSCH-20), nirgends im Text. Die Varianten und Preise legt der Shop selbst an. Maße nur nennen, wenn sie in den Angaben des Inhabers als feste Produktmaße stehen.\n- Erfinde keine Eigenschaften, Maße, Materialien oder Pflegehinweise, die nicht in den Angaben stehen. Fehlt etwas, lass es weg.\n- Titel 60 bis 70 Zeichen, Hauptbegriff (Produktart plus Material) vorne, dann Besonderheit oder Anlass. Kein Großschreiben ganzer Wörter.\n- Beschreibung 600 bis 1100 Zeichen, reiner Text: kurzer Einstieg mit Nutzen und Hauptbegriff, Leerzeile, dann Spiegelstriche mit "- " (Material, Größen, Besonderheiten), Leerzeile, ein Satz zu Geschenk und Handarbeit. Keine Sternchen, kein HTML.\n- SEO-Titel höchstens 60 Zeichen, Meta-Beschreibung höchstens 155 Zeichen mit Nutzen und Aufforderung.\n- 8 bis 12 Tags, klein geschrieben, Begriffe, die Käufer wirklich eintippen, jeweils höchstens 30 Zeichen.\n- Produktart als ein Wort oder zwei (z. B. Schlüsselbrett, Garderobe, Regal).\n- Genau ${n} Alt-Texte (je einer pro Foto, 60 bis 110 Zeichen, beschreiben was auf dem Foto sein dürfte, ohne Erfundenes).\nAntworte NUR mit JSON: {"titel":"","beschreibung":"","seoTitel":"","meta":"","tags":[""],"typ":"","alts":[""]}`;
     try {
       let o = await sample.json(prompt, { modelTier: "default", cache: false }); if (typeof o === "string") o = JSON.parse(o.slice(o.indexOf("{"), o.lastIndexOf("}") + 1));
       if (!o || !o.titel) throw { code: "invalid_json" };
@@ -6744,12 +6786,55 @@ Claude:`;
         const c = await shopify("graphql_mutation", { query: "mutation($pid:ID!,$v:[ProductVariantsBulkInput!]!){ productVariantsBulkCreate(productId:$pid, variants:$v){ userErrors{ message } } }", variables: { pid: d.pid, v: vs.slice(1).map(x => ({ optionValues: [{ optionName: d.opt || "Variante", name: x.name }], price: x.price, inventoryItem: { sku: x.sku || "" } })) } });
         if ((c.productVariantsBulkCreate.userErrors || []).length) throw { message: "Varianten: " + c.productVariantsBulkCreate.userErrors.map(e => e.message).join(", ") };
       }
+      let wnote = ""; try { const bad = await neuWeights(d); if (bad) wnote = ` Gewicht konnte bei ${bad} Variante${bad > 1 ? "n" : ""} nicht an Shopify übergeben werden, bitte dort nachtragen.`; } catch (er) { wnote = " Gewichte konnten nicht an Shopify übergeben werden, bitte dort nachtragen."; }
       if (live) { await neuPublish(d.pid); d.st = "live"; }
       let med = ""; if (urls.length) { await new Promise(r2 => setTimeout(r2, 3500)); try { const m = await shopify("graphql_query", { query: "query($id:ID!){ product(id:$id){ media(first:30){ nodes{ status } } } }", variables: { id: d.pid } }), ns = (m.product && m.product.media.nodes) || []; med = ` Fotos in Shopify: ${ns.filter(x => x.status !== "FAILED").length} von ${urls.length}.`; } catch (er) { /* Foto-Status ist nur eine Zugabe */ } }
-      neuUi.msg[d.id] = (live ? "✓ Live in Shopify." : "✓ Als Entwurf in Shopify gespeichert.") + med; saveSettings();
+      neuUi.msg[d.id] = (live ? "✓ Live in Shopify." : "✓ Als Entwurf in Shopify gespeichert.") + med + wnote; saveSettings();
     } catch (e) { neuUi.msg[d.id] = (e && e.message && !e.code ? "Hat nicht geklappt: " + e.message : syncErr(e)) + (d.pid ? " (Das Produkt liegt schon in Shopify, bitte dort prüfen.)" : ""); }
     neuUi.busy[d.id] = ""; renderNeu();
   }
+  // Fakten für den Text-Prompt: Maße und Gewicht je Variante (gesichert)
+  const neuFacts = d => { neuSync(d); const rows = d.v.filter(r => neuOk(r, ["pL", "pB", "pH"]) || v(r.pg) > 0); if (!rows.length) return ""; const multi = d.v.length > 1;
+    return "\\nMaße und Gewicht des fertigen Produkts (gesichert, dürfen im Text genannt werden): " + rows.map(r => (multi && r.name ? r.name + ": " : "") + [neuOk(r, ["pL", "pB", "pH"]) ? `${dec(v(r.pL))} × ${dec(v(r.pB))} × ${dec(v(r.pH))} cm` : "", v(r.pg) > 0 ? `${dec(v(r.pg), 0)} g` : ""].filter(Boolean).join(", ")).join(" | "); };
+  // Versandgewicht an die Shopify-Varianten übergeben (best effort)
+  async function neuWeights(d) {
+    const want = d.v.filter(r => v(r.kg) > 0); if (!want.length || !d.pid) return 0;
+    const q = await shopify("graphql_query", { query: "query($id:ID!){ product(id:$id){ variants(first:100){ nodes{ sku inventoryItem{ id } } } } }", variables: { id: d.pid } }), nodes = (q.product && q.product.variants.nodes) || []; let bad = 0;
+    for (const r of want) {
+      const n = d.v.length === 1 ? nodes[0] : nodes.find(x => String(x.sku || "").trim() === String(r.sku || "").trim()); if (!n || !n.inventoryItem) { bad++; continue; }
+      const u = await shopify("graphql_mutation", { query: "mutation($id:ID!,$in:InventoryItemInput!){ inventoryItemUpdate(id:$id, input:$in){ userErrors{ message } } }", variables: { id: n.inventoryItem.id, in: { measurement: { weight: { value: v(r.kg), unit: "GRAMS" } } } } });
+      if (!u.inventoryItemUpdate || (u.inventoryItemUpdate.userErrors || []).length) bad++;
+    }
+    return bad;
+  }
+  // Billbee-Importdatei (CSV, Semikolon, UTF-8 mit BOM, Dezimalkomma)
+  function neuBillbee(d) {
+    neuSync(d); const miss = [];
+    d.v.forEach((r, i) => { const nm = d.v.length > 1 ? (r.name || "Variante " + (i + 1)) : "das Produkt"; if (!String(r.sku).trim()) miss.push(`SKU bei ${nm}`); if (!neuOk(r, ["pg", "kg"])) miss.push(`Gewicht bei ${nm}`); if (!neuOk(r, ["kL", "kB", "kH"])) miss.push(`Karton-Maße bei ${nm}`); });
+    if (!d.titel.trim()) miss.push("Titel (Schritt 4)");
+    if (miss.length) { neuUi.msg[d.id] = "Für die Billbee-Datei fehlt noch: " + miss.join(", ") + "."; neuUi.focus = d.id; return renderNeu(); }
+    const n = x => x === "" || x == null ? "" : String(v(x)).replace(".", ","), c = x => { x = String(x == null ? "" : x).replace(/\s*\n\s*/g, " "); return /[;"]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+    const H = ["Artikelnummer (SKU)", "Titel", "Variante", "Beschreibung", "Preis brutto (EUR)", "Einkaufspreis netto (EUR)", "Gewicht Produkt (g)", "Versandgewicht (g)", "Produkt Länge (cm)", "Produkt Breite (cm)", "Produkt Höhe (cm)", "Karton Länge (cm)", "Karton Breite (cm)", "Karton Höhe (cm)", "EAN", "Hersteller", "Produktart", "Tags"];
+    const rows = d.v.map(r => [r.sku, d.v.length > 1 && r.name ? `${d.titel} - ${r.name}` : d.titel, r.name || "", d.beschr || "", v(r.price) ? v(r.price).toFixed(2).replace(".", ",") : "", v(r.cost) ? v(r.cost).toFixed(2).replace(".", ",") : "", n(r.pg), n(r.kg), n(r.pL), n(r.pB), n(r.pH), n(r.kL), n(r.kB), n(r.kH), r.ean || "", "HlzLaden", d.typ || "", d.tags || ""].map(c).join(";"));
+    offerFile(`billbee-artikel-${todayISO()}.csv`, "﻿" + [H.map(c).join(";"), ...rows].join("\r\n"), "text/csv;charset=utf-8");
+    neuUi.msg[d.id] = `✓ Billbee-Datei mit ${rows.length} Zeile${rows.length > 1 ? "n" : ""} erstellt. In Billbee den Artikel-Import öffnen und die Spalten zuordnen.`; renderNeu();
+  }
+  // Pro Variante einen Artikel in der Artikelliste anlegen
+  function neuArticles(d) {
+    neuSync(d); if ((d.arts || []).length) return;
+    d.v.forEach(r => { const a = ARTICLE_BLANK(); a.name = (d.titel || d.kurz || "Neues Produkt").slice(0, 60) + (d.v.length > 1 && r.name ? " " + r.name : ""); a.price = String(v(r.price) || ""); a.sku = String(r.sku || "").trim(); a.chan = "shopify"; a.weight = v(r.kg) > 0 ? String(v(r.kg)) : ""; a.pkL = r.kL || ""; a.pkB = r.kB || ""; a.pkH = r.kH || ""; a.note = "Aus „Produkte hinzufügen“. Holz, Teile und Zeit bitte ergänzen." + (v(r.cost) > 0 ? " Herstellkosten laut Eingabe: " + r.cost + " €." : ""); A.push(a); saveArticle(a); d.arts.push(a.id); });
+    saveSettings(); neuUi.msg[d.id] = `✓ ${d.arts.length} Artikel in der Artikelliste angelegt. Dort Holz, Teile und Zeit ergänzen, dann rechnet die App die Marge.`; neuUi.focus = d.id; renderNeu();
+  }
+  // Eingaben in den Variantenfeldern: speichern, ohne die Seite neu zu zeichnen (sonst springt der Cursor)
+  document.addEventListener("input", e => {
+    const el = e.target, a = el.dataset && el.dataset.nv; if (!a || view !== "neu") return; const [id, i, k] = a.split(":"), d = neuGet(id); if (!d || !d.v[+i]) return;
+    d.v[+i][k] = el.value; neuSync(d); saveSettings();
+    const h = $("nv-ship-" + id + "-" + i); if (h) h.innerHTML = neuShipHint(d.v[+i]);
+    const sb = $("nd-steps-" + id); if (sb) sb.innerHTML = neuStepsBar(d);
+    neuStepsOf(d).forEach(x => { const ab = $(`nd-ab-${id}-${x.n}`); if (ab) { ab.textContent = x.ok ? "✓" : x.n; ab.style.color = x.ok ? "var(--good)" : ""; } });
+    const hint = $("nd-hint-" + id); if (hint && d.st !== "live") hint.textContent = neuMiss(d);
+    ["draft", "live"].forEach(act => { const b2 = document.querySelector(`[data-nd-act="${act}:${id}"]`); if (b2) b2.disabled = !!(neuUi.busy[id] || !neuReady(d)); });
+  });
   async function neuPublish(pid) {
     const p = await shopify("graphql_query", { query: "{ publications(first:20){ nodes{ id } } }" }), ids = (p.publications && p.publications.nodes || []).map(x => ({ publicationId: x.id }));
     if (ids.length) await shopify("graphql_mutation", { query: "mutation($id:ID!,$in:[PublicationInput!]!){ publishablePublish(id:$id, input:$in){ userErrors{ message } } }", variables: { id: pid, in: ids } });
@@ -6764,6 +6849,11 @@ Claude:`;
     const [act, id] = t.dataset.ndAct.split(":"), d = neuGet(id);
     if (act === "add") { for (let k = 0; k < +id; k++) NEU().push(neuBlank()); neuUi.focus = NEU()[NEU().length - +id].id; saveSettings(); return renderNeu(); }
     if (act === "gen" && d) return neuGen(d);
+    if (act === "vadd" && d) { d.v.push(neuVRow()); neuUi.focus = id; saveSettings(); return renderNeu(); }
+    if (act === "vdel" && d) { d.v.splice(+t.dataset.j, 1); if (!d.v.length) d.v.push(neuVRow()); neuUi.focus = id; saveSettings(); return renderNeu(); }
+    if (act === "vcopy" && d) { const q = d.v[+t.dataset.j]; if (q) { ["pL", "pB", "pH", "pg", "kL", "kB", "kH", "kg"].forEach(k => { d.v.forEach((r, n) => { if (n !== +t.dataset.j && !String(r[k] || "").trim()) r[k] = q[k]; }); }); } neuUi.focus = id; saveSettings(); return renderNeu(); }
+    if (act === "billbee" && d) return neuBillbee(d);
+    if (act === "arts" && d) return neuArticles(d);
     if (act === "draft" && d) return neuCreate(d, false);
     if ((act === "live" || act === "del") && d) { neuUi.ask = act + ":" + id; neuUi.focus = id; return renderNeu(); }
     if (act === "askno") { neuUi.ask = ""; return renderNeu(); }
