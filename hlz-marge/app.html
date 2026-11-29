@@ -6848,7 +6848,7 @@ Claude:`;
     if (t.dataset.ndRm) { const [id, j] = t.dataset.ndRm.split(":"), d = neuGet(id), x = d && d.fotos[+j]; if (!x) return; d.fotos.splice(+j, 1); neuUi.focus = id; saveSettings(); renderNeu(); try { const as = await window.claude.use("assets"); if (as) await as.delete(x.id); } catch (er) { /* war schon weg */ } return; }
     if (t.dataset.ndMain) { const [id, j] = t.dataset.ndMain.split(":"), d = neuGet(id); if (!d) return; d.fotos.unshift(d.fotos.splice(+j, 1)[0]); neuUi.focus = id; saveSettings(); return renderNeu(); }
     const [act, id] = t.dataset.ndAct.split(":"), d = neuGet(id);
-    if (act === "add") { for (let k = 0; k < +id; k++) NEU().push(neuBlank()); neuUi.focus = NEU()[NEU().length - +id].id; saveSettings(); renderNeu(); return window.scrollTo(0, 0); }
+    if (act === "add") { const leer = NEU().find(x => !x.titel && !x.kurz.trim() && !x.fotos.length && !x.st); if (leer) { neuUi.focus = leer.id; renderNeu(); window.scrollTo(0, 0); return toast("Es ist schon ein leeres Produkt offen. Füll das erst aus."); } for (let k = 0; k < +id; k++) NEU().push(neuBlank()); neuUi.focus = NEU()[NEU().length - +id].id; saveSettings(); renderNeu(); return window.scrollTo(0, 0); }
     if (act === "gen" && d) return neuGen(d);
     if (act === "vadd" && d) { d.v.push(neuVRow()); neuUi.focus = id; saveSettings(); return renderNeu(); }
     if (act === "vdel" && d) { d.v.splice(+t.dataset.j, 1); if (!d.v.length) d.v.push(neuVRow()); neuUi.focus = id; saveSettings(); return renderNeu(); }
