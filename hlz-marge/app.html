@@ -5285,11 +5285,13 @@ Schreib auf Deutsch, in einfachen Worten, ohne Fachbegriffe die 5 wichtigsten Ma
       ${days.map((x, i) => { const g = Math.min(2, bw / 4), bx = pl + bw * i + g, w = Math.max(1.5, bw - 2 * g), lab = `${x.d.slice(8, 10)}.${x.d.slice(5, 7)}.`; return `<rect x="${bx}" y="${y(x.n)}" width="${w}" height="${Math.max(0, y(0) - y(x.n))}" fill="var(--accent)" rx="2"><title>${lab}: ${x.n} Sitzungen</title></rect>${bw >= 16 || x.n === top ? `<text x="${bx + w / 2}" y="${y(x.n) - 4}" text-anchor="middle" font-size="${bw >= 16 ? 11 : 10}" font-weight="600" fill="var(--fg)">${x.n}</text>` : ""}${i % every === 0 ? `<text x="${bx + w / 2}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${lab}</text>` : ""}`; }).join("")}</svg>`;
   }
   // Trend unter dem Tagesdiagramm: letzte 7 Tage gegen die 7 Tage davor (ohne die Tage mit Ausreißer-Spitze zu überinterpretieren)
-  function visitDayTrend(days) {
-    if (days.length < 14) return "";
-    const sum = a => a.reduce((q, x) => q + x.n, 0), l7 = days.slice(-7), p7 = days.slice(-14, -7), a = sum(l7), b = sum(p7), top = days.reduce((m, x) => x.n > m.n ? x : m, days[0]), med = days.map(x => x.n).sort((x, y) => x - y)[Math.floor(days.length / 2)];
+  function visitDayTrend(days, k, n) {
+    if (days.length < 7) return "";
+    const sum = a => a.reduce((q, x) => q + x.n, 0), tot = sum(days), top = days.reduce((m, x) => x.n > m.n ? x : m, days[0]), med = days.map(x => x.n).sort((x, y) => x - y)[Math.floor(days.length / 2)];
     const spike = top.n > med * 3 && top.n >= 40 ? ` Ausreißer: am ${dDE(top.d).slice(0, 6)} waren es ${dec(top.n, 0)} Sitzungen, ein normaler Tag liegt bei etwa ${dec(med, 0)}.` : "";
-    return `<p class="note" style="margin-top:6px"><strong>Trend:</strong> Letzte 7 Tage ${dec(a, 0)} Sitzungen (Ø ${dec(a / 7, 0)} pro Tag), davor ${dec(b, 0)}. ${visitTr(a, b)}${spike}</p>`;
+    const per = k && k.pses > 0 ? `Die letzten ${n} Tage: ${dec(k.ses, 0)} Sitzungen (Ø ${dec(k.ses / n, 0)} pro Tag), die ${n} Tage davor: ${dec(k.pses, 0)} (Ø ${dec(k.pses / n, 0)}). ${visitTr(k.ses, k.pses)}` : `Die letzten ${n} Tage: ${dec(tot, 0)} Sitzungen (Ø ${dec(tot / days.length, 0)} pro Tag).`;
+    let half = ""; if (days.length >= 20) { const h = Math.floor(days.length / 2), a = sum(days.slice(0, h)), b = sum(days.slice(h)); half = `<br>Innerhalb des Zeitraums: erste Hälfte ${dec(a, 0)}, zweite Hälfte ${dec(b, 0)}. ${visitTr(b, a).replace("zum Zeitraum davor", "zur ersten Hälfte")}`; }
+    return `<p class="note" style="margin-top:6px"><strong>Trend:</strong> ${per}${half}${spike}</p>`;
   }
   const visitPP = (a, b) => { if (!(b > 0)) return ""; const dd = (a - b) * 100; return `<span style="color:var(--${dd > 0.2 ? "good" : dd < -0.2 ? "bad" : "muted"})">${dd > 0.2 ? "▲" : dd < -0.2 ? "▼" : "►"} ${dd > 0 ? "+" : ""}${dec(dd, 1)} Prozentpunkte zum Zeitraum davor</span>`; };
   const visitHere = () => view === "werbung" && mk.tab === "reichweite" && mk.rt === "shop";
@@ -5340,7 +5342,7 @@ Schreib auf Deutsch, in einfachen Worten, ohne Fachbegriffe die 5 wichtigsten Ma
         ${nm.length ? `<h3>Die wichtigsten Absender</h3>${visitList(nm.map(x => [`<strong>${esc(visitName(x.name))}</strong> <span class="note">${esc(VISIT_SRC[x.k] || x.k)}</span>`, x.n]), tot)}` : ""}</section>
       <section class="box"><h2>Was machen die Besucher im Shop?</h2>${funnel}
         <p class="note">Der Kaufweg zählt nur Besuche, die Shopify messen konnte. Die Bestellungen oben umfassen alle Bestellungen in Shopify und können deshalb höher sein.</p></section>
-      <section class="box"><h2>Besuche pro Tag</h2>${visitDays(D.day)}<p class="note">Sitzungen pro Tag. Der heutige Tag fehlt, weil er noch nicht vorbei ist.</p>${visitDayTrend(D.day)}</section>
+      <section class="box"><h2>Besuche pro Tag</h2>${visitDays(D.day)}<p class="note">Sitzungen pro Tag. Der heutige Tag fehlt, weil er noch nicht vorbei ist.</p>${visitDayTrend(D.day, k, n)}</section>
       <div class="anagrid"><section class="box"><h2>Womit besuchen sie dich?</h2>${devRows.length ? visitList(devRows, dt) : `<p class="note">Keine Daten.</p>`}</section>
         <section class="box"><h2>Aus welchen Ländern?</h2>${ctRows.length ? visitList(ctRows, ctt) : `<p class="note">Keine Daten.</p>`}</section></div>
       ${land.length ? `<section class="box"><h2>Mit welcher Seite fangen sie an?</h2>${visitList(land.map(x => { const [l, p] = visitPage(x.k); return [`<strong>${esc(l)}</strong>`, x.n, p ? `<span class="num" style="word-break:break-all">${esc(shortT(p, 80))}</span>` : ""]; }), tot)}</section>` : ""}
