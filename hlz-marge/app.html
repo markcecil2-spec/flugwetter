@@ -1059,12 +1059,11 @@ details ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size
     // Geld & Prognose, Kontoauszüge, Rechnung Thomas und die Buchhaltung stehen in der eigenen App HLZ-Buchhaltung/Steuern/Finanzen (seit 28.11.2026 ohne gemeinsamen Code).
     const UMGEZOGEN = ["finanzen", "konto", "thomas"];
     if (UMGEZOGEN.includes(h)) { bu.umz = h; h = "buchhaltung"; } else bu.umz = "";
-    if (h === "konto") { finTab = "konto"; h = "finanzen"; } else if (h === "finanzen") finTab = "uebersicht";
     if (h === "thomas") { bu.tab = "tb"; h = "buchhaltung"; } else if (h === "buchhaltung") bu.tab = "umzug";
     if (h.startsWith("artikel-")) { curId = h.slice(8); view = "artikel"; }
-    else view = ["uebersicht", "import", "einstellungen", "preise", "support", "produktion", "bestellungen", "auswertung", "finanzen", "ideen", "shopcheck", "entwicklung", "werbung", "datencheck", "dokumente", "buchhaltung", "neu", "suche", "kanaele", "verk", "zahl", "daten", "sortiment"].includes(h) ? h : "uebersicht";
-    const actTab = view === "todo" || view === "tag" || view === "projekte" ? "privat" : view === "import" ? "einstellungen" : view === "ideen" || view === "neu" ? "shopcheck" : view === "werbung" ? "suche" : view === "finanzen" ? "buchhaltung" : view === "entwicklung" || view === "datencheck" ? "auswertung" : view;
-    { const sc = view === "datencheck" ? "dchk" : view === "buchhaltung" ? (bu.tab === "tb" ? "tb" : "buch") : view === "finanzen" ? (finTab === "konto" ? "konto" : "fin") : secOf(view); document.querySelectorAll("nav.flat a").forEach(l => { if (l.dataset.sec === sc) l.setAttribute("aria-current", "page"); else l.removeAttribute("aria-current"); }); }
+    else view = ["uebersicht", "import", "einstellungen", "preise", "support", "produktion", "bestellungen", "auswertung", "ideen", "shopcheck", "entwicklung", "werbung", "datencheck", "dokumente", "buchhaltung", "neu", "suche", "kanaele", "verk", "zahl", "daten", "sortiment"].includes(h) ? h : "uebersicht";
+    const actTab = view === "todo" || view === "tag" || view === "projekte" ? "privat" : view === "import" ? "einstellungen" : view === "ideen" || view === "neu" ? "shopcheck" : view === "werbung" ? "suche" : view === "entwicklung" || view === "datencheck" ? "auswertung" : view;
+    { const sc = view === "datencheck" ? "dchk" : view === "buchhaltung" ? (bu.tab === "tb" ? "tb" : "buch") : secOf(view); document.querySelectorAll("nav.flat a").forEach(l => { if (l.dataset.sec === sc) l.setAttribute("aria-current", "page"); else l.removeAttribute("aria-current"); }); }
     navGroups(actTab);
     render();
     window.scrollTo(0, 0);
@@ -1092,7 +1091,6 @@ details ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size
     else if (view === "produktion") renderProduction();
     else if (view === "bestellungen") renderOrders();
     else if (view === "auswertung") renderAnalysis();
-    else if (view === "finanzen") finDraw();
     else if (view === "neu") renderNeu();
     else if (view === "kanaele") renderKanaele();
     else if (view === "verk" || view === "zahl" || view === "daten") renderGrp(view);
@@ -1488,7 +1486,6 @@ details ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size
     const m = monthly(ctx), realH = v(S.anaReal), modelMin = m.qty > 0 ? A.reduce((n, a) => { const pm = salesPerMonth(a); if (!pm) return n; const r = calc(a, "etsy", undefined, ctx); return n + pm * (v(a.mins) + r.rohMin + r.packMin); }, 0) / m.qty : 0;
     if (realH > 0 && m.qty > 0) { const realMin = realH * 52 / 12 * 60 / m.qty; if (realMin > modelMin * 1.3) H.push({ sev: "bad", t: `Arbeitszeit: Die Artikel rechnen im Schnitt mit ${dec(modelMin, 0)} Min. pro Stück, du arbeitest aber real ca. ${dec(realMin, 0)} Min. pro verkauftem Stück (${dec(realH, 0)} Std. pro Woche)`, fix: `Die Margen pro Artikel sind dadurch um ca. ${eur((realMin - modelMin) / 60 * v(S.rate))} pro Stück zu hoch. Büro, Kundenservice, Fotos und Einkauf fehlen in den Artikeln. Trag bei Einstellungen → „Zusatzzeit pro Verkauf“ die fehlenden Minuten ein.` }); }
     if (shipLoss.length) { const sum = shipLoss.reduce((n, x) => n + x.d * x.pm, 0); H.push({ sev: "warn", t: `Versand: Bei ${shipLoss.length} Artikeln zahlt der Kunde weniger als das Porto (inkl. ${dec(v(S.shipAdj), 0)} % Aufschlag für Ausland und Zuschläge), ca. ${eur0(sum)} pro Monat`, fix: "Versandpreise bei Etsy/Shopify anheben oder unter Einstellungen → Versand „Versand vom Kunden“ neu setzen." }); }
-    if (v(S.kvMonth) > 0 && (S.fin && (S.fin.priv || []).some(r => /kranken/i.test(r.n || "") && r.inc !== false))) H.push({ sev: "bad", t: "Krankenversicherung doppelt: in den Steuer-Einstellungen und in den privaten Ausgaben", fix: "Nur an einer Stelle eintragen." });
     return { L, H, ctxVol: ctx.vol };
   }
   function renderCheck() {
@@ -1516,7 +1513,6 @@ details ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size
   function renderAnalysis() { renderAnalysis0(); anaSwitch(); }
   function renderAnalysis0() {
     const { ctx, T, rows, m, fix } = anaCalc(), tx = afterTax(m), target = v(S.target) || 40, abc = abcInfo();
-    if (BANK === null) bankLoad();
     const noSales = A.filter(a => !(salesPerMonth(a) > 0)), hasSales = T.qty > 0;
     if (!hasSales) { $("view").innerHTML = `<div class="row"><h1>Auswertung</h1></div><section class="box empty"><p>Noch keine Verkaufszahlen. Importier Bestellungen unter „Import“, dann rechnet die Auswertung los.</p></section>`; return; }
     const perUnit = T.db / T.qty, breakEven = perUnit > 0 ? fix / perUnit : Infinity;
@@ -4036,7 +4032,6 @@ Regeln: "preis" ist der Einzelpreis brutto in Euro und nur gesetzt, wenn ein Pre
     if (typing()) return;
     if (view === "uebersicht" || view === "sortiment") renderOverview();
     else if (view === "produktion") renderProduction();
-    else if (view === "finanzen") finDraw();
     else if (view === "todo") renderTodo();
     else if (view === "tag") renderDay();
     else if (view === "artikel" && !dirty) {
@@ -4046,356 +4041,10 @@ Regeln: "preis" ist der Einzelpreis brutto in Euro und nur gesetzt, wenn ein Pre
     else if (view === "einstellungen" && !dirty && JSON.stringify(S) !== JSON.stringify(draftS)) { draftS = clone(S); renderSettings(); }
   }
 
-  // ---------- Finanzen (Haushaltsbuch) ----------
+  // ---------- Hilfsfunktionen (Datum, Regex, CSV/Kontoauszug-Erkennung für Dokumente) ----------
   const isoD = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const dDE = s => s ? s.split("-").reverse().join(".") : "–";
-  const nextJan10 = () => { const n = new Date(); let y = n.getFullYear(); if (n > new Date(y, 0, 10)) y++; return y + "-01-10"; };
-  const finDef = () => ({
-    konto: "", guthaben: "", bar: "", stand: "", ratenOffen: true, otherIncome: "", vorsteuer: "", auto: true,
-    debts: [
-      { id: "d-ust-q13", n: "Umsatzsteuer 2025 Q1–Q3 (Rückstand)", a: "4547.94", due: "", typ: "ust", raten: "", paid: false },
-      { id: "d-ust-q4", n: "Umsatzsteuer 2025 Q4", a: "", due: nextJan10(), typ: "ust", raten: "", paid: false }
-    ],
-    priv: [{ id: "p-miete", n: "Miete / Wohnen", a: "" }, { id: "p-essen", n: "Lebensmittel", a: "" }, { id: "p-vers", n: "Versicherungen", a: "" }, { id: "p-auto", n: "Auto / Fahrrad", a: "" }, { id: "p-sonst", n: "Sonstiges", a: "" }]
-  });
-
-  // Private Ausgaben als Jahresplan (Werte je Kalendermonat Jan–Dez, wiederholt sich jedes Jahr)
-  const PRIV_GROUPS = [["leben", "Wohnen und Leben (Fixkosten)"], ["vor", "Vorsorge und Vermögensaufbau (Sparen)"], ["vers", "Versicherungen"]];
-  const MN = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-  const mAll = x => Array(12).fill(String(x)), mAt = (x, idx) => { const a = Array(12).fill(""); idx.forEach(i => a[i - 1] = String(x)); return a; };
-  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-  const finPlan = () => [
-    { id: "p-miete", g: "leben", n: "Miete + NK", m: mAll(450) },
-    { id: "p-strom", g: "leben", n: "Stromanbieter", m: mAll(32) },
-    { id: "p-gez", g: "leben", n: "GEZ", m: mAt(18.36, [1, 4, 7, 10]) },
-    { id: "p-bu", g: "leben", n: "Berufsunfähigkeitsversicherung BU/AU", m: mAll(114.4) },
-    { id: "p-dhvh", g: "leben", n: "DHV Haftpflicht", m: mAt(45.33, [3]) },
-    { id: "p-dhvm", g: "leben", n: "DHV Mitgliedsbeitrag", m: mAt(89, [3]) },
-    { id: "p-marlene", g: "leben", n: "Marlene Sophie", m: mAll(20) },
-    { id: "p-urlaub", g: "leben", n: "Urlaub sparen", m: mAt("", []) },
-    { id: "p-est", g: "leben", n: "Einkommensteuer Rücklage", m: mAt(150, range(3, 12)), inc: false },
-    { id: "p-notgr", g: "vor", n: "Rücklagen Konto (Notgroschen)", m: ["", "100", "500", "600", "700", "700", "700", "700", "700", "700", "700", "700"] },
-    { id: "p-etf", g: "vor", n: "ETF", m: mAt(500, range(3, 12)) },
-    { id: "p-kv", g: "vers", n: "Kranken- und Pflegepflichtversicherung", m: mAt(275.4, [1, 2]) },
-    { id: "p-haft", g: "vers", n: "Haftpflichtversicherung", m: mAt(35.37, [3]) },
-    { id: "p-zahn", g: "vers", n: "Zahnzusatzversicherung", m: mAll(26.99) },
-    { id: "p-ausl", g: "vers", n: "Auslandsreisekrankenversicherung", m: mAt(14.8, [9]) },
-    { id: "p-rad", g: "vers", n: "Fahrradversicherung", m: mAt(53.91, [4]) },
-    { id: "p-kfz", g: "vers", n: "KFZ-Versicherung", m: mAt(511.59, [1]) },
-    { id: "p-kfzst", g: "vers", n: "KFZ-Steuer", m: mAt(119, [1]) },
-    { id: "p-tuev", g: "vers", n: "KFZ-TÜV", m: mAt("", []) }
-  ].map(r => ({ inc: true, ...r }));
-
-  // Private Ausgaben: Betrag + Rhythmus (jeden Monat / alle 3 Monate / 1× im Jahr) + von/bis
-  const ymKey = x => { const [y, m] = String(x).split("-"); return +y * 12 + (+m - 1); };
-  const nowYM = () => { const n = new Date(); return n.getFullYear() * 12 + n.getMonth(); };
-  const ymVal = k => Math.floor(k / 12) + "-" + String(k % 12 + 1).padStart(2, "0");
-  const nextMonthKey = mo => { const n = new Date(); let y = n.getFullYear(); if (n.getMonth() > mo) y++; return y * 12 + mo; };   // nächster Februar (mo = 1), März usw.
-  const finAct = (r, key) => !((r.from && key < ymKey(r.from)) || (r.to && key > ymKey(r.to)));
-  const privAt = (r, key) => {
-    if (r.rh === "o") return r.once && ymKey(r.once) === key ? v(r.a) : 0;   // einmalig: nur in dem gewählten Monat
-    if (!finAct(r, key)) return 0;
-    const a = v(r.a), mo = key % 12; if (!a) return 0;
-    if (r.rh === "y") return mo === (+r.mo || 0) ? a : 0;
-    if (r.rh === "q") return ((mo - (+r.mo || 0)) % 3 + 3) % 3 === 0 ? a : 0;
-    return a;
-  };
-  const privAvg = r => { const a = v(r.a); return r.rh === "o" ? 0 : r.rh === "y" ? a / 12 : r.rh === "q" ? a / 3 : a; };
-  const prow = (id, g, n, a, rh = "m", mo = 0, ex = {}) => ({ id, g, n, a: String(a), rh, mo: String(mo), from: "", to: "", inc: true, ...ex });
-  const finPlan3 = () => [
-    prow("p-miete", "leben", "Miete + NK", 450), prow("p-strom", "leben", "Stromanbieter", 32), prow("p-gez", "leben", "GEZ", 18.36, "q", 0),
-    prow("p-bu", "leben", "Berufsunfähigkeitsversicherung BU/AU", 114.4), prow("p-dhvh", "leben", "DHV Haftpflicht", 45.33, "y", 2), prow("p-dhvm", "leben", "DHV Mitgliedsbeitrag", 89, "y", 2),
-    prow("p-marlene", "leben", "Marlene Sophie", 20), prow("p-urlaub", "leben", "Urlaub sparen", ""), prow("p-est", "leben", "Einkommensteuer Rücklage", 150, "m", 0, { inc: false }),
-    prow("p-notgr", "vor", "Rücklagen Konto (Notgroschen)", 700), prow("p-etf", "vor", "ETF", 500),
-    prow("p-kv", "vers", "Kranken- und Pflegepflichtversicherung", 275.4, "m", 0, { to: ymVal(nextMonthKey(1)) }),
-    prow("p-haft", "vers", "Haftpflichtversicherung", 35.37, "y", 2), prow("p-zahn", "vers", "Zahnzusatzversicherung", 26.99), prow("p-ausl", "vers", "Auslandsreisekrankenversicherung", 14.8, "y", 8),
-    prow("p-rad", "vers", "Fahrradversicherung", 53.91, "y", 3), prow("p-kfz", "vers", "KFZ-Versicherung", 511.59, "y", 0), prow("p-kfzst", "vers", "KFZ-Steuer", 119, "y", 0), prow("p-tuev", "vers", "KFZ-TÜV", "", "y", 0)
-  ];
-  const FIN = () => {
-    if (S.fin && Object.isFrozen(S.fin)) S.fin = clone(S.fin);   // aus dem Online-Speicher kommen manchmal schreibgeschützte Objekte
-    const F = (S.fin = S.fin || finDef());
-    F.debts.forEach(d => { if (d.due && d.due < "2000-01-01") d.due = ""; });   // kaputte Jahreszahlen (z. B. 0002) aus der Eingabe entfernen
-    // alte Liste (ein Betrag pro Monat) auf den Jahresplan umstellen; vorhandene Beträge bleiben als eigene Zeilen
-    if (F.privV !== 2 && F.privV !== 3) {
-      const old = (F.priv || []).filter(r => v(r.a) > 0).map(r => ({ id: r.id, g: "leben", n: r.n, m: mAll(r.a), inc: true }));
-      F.priv = finPlan().concat(old); F.privV = 2;
-    }
-    // Jahresplan (12 Monatswerte) auf Betrag + Rhythmus umstellen; unveränderte Standardposten bekommen den passenden Rhythmus
-    if (F.privV === 2) {
-      const seedOld = Object.fromEntries(finPlan().map(r => [r.id, r])), seed3 = Object.fromEntries(finPlan3().map(r => [r.id, r]));
-      F.priv = F.priv.map(r => seedOld[r.id] && seed3[r.id] && JSON.stringify(r.m) === JSON.stringify(seedOld[r.id].m)
-        ? { ...seed3[r.id], n: r.n, inc: r.inc !== false }
-        : { id: r.id, g: r.g || "leben", n: r.n, a: String(Math.round((r.m || []).reduce((a, b) => a + v(b), 0) / 12 * 100) / 100 || ""), rh: "m", mo: "0", from: "", to: "", inc: r.inc !== false });
-      F.privV = 3;
-    }
-    if (!F.income) {
-      F.income = [];
-      if (v(F.otherIncome) > 0) F.income.push({ id: "i-sonst", n: "Sonstiges Einkommen", a: String(F.otherIncome), from: "", to: "" });
-      F.income.push({ id: "i-neu", n: "Zusätzliche Einnahmen (z. B. neuer Job)", a: "", from: ymVal(nextMonthKey(2)), to: "" });
-    }
-    // zwei Konten: der bisherige gemeinsame Kontostand wird zum Geschäftskonto, jeder Posten läuft standardmäßig übers Geschäftskonto
-    if (F.kontoG === undefined) { F.kontoG = F.konto || ""; F.kontoP = ""; }
-    if (F.entnahme === undefined) F.entnahme = "";
-    if (F.selfNames === undefined) F.selfNames = "mark adcock, mark cecil alexander adcock, mark cecil";
-    if (!F.rules) F.rules = {};
-    F.debts.forEach(d => { if (!d.acc) d.acc = "g"; });
-    return F;
-  };
-  // Zahlungen gibt es nur einmal: in Buchhaltung → Zahlungen. Bank & Raten rechnet damit.
-  function finDebts(F) {
-    const P = SHOP && SHOP.buch && Array.isArray(SHOP.buch.pay) ? SHOP.buch.pay : null;
-    if (!P || (!P.length && F.debts.length)) return F.debts;
-    return P.map(p => ({ id: p.id, n: p.n || "", a: String(p.amt == null ? "" : p.amt).replace(",", "."), due: p.due || "", paid: p.status === "bezahlt", raten: p.raten || "", typ: p.typ || "sonst", acc: "g" }));
-  }
-  function finCalc() {
-    const F = FIN(), { T, m, fix } = anaCalc(), tx = afterTax(m), regel = S.tax !== "ku", today = new Date(), td = isoD(today);
-    const saved = v(F.spaceA) + v(F.spaceB), liquidG = v(F.kontoG) + v(F.guthaben) + v(F.guthabenS), liquidP = 0, liquid = liquidG + liquidP;
-    const ustOut = regel ? m.rev - m.rev / 1.19 : 0;
-    const vorAuto = regel ? 0.19 * (T.mat + T.porto + T.pack) : 0, vor = F.vorsteuer !== "" && F.vorsteuer !== undefined ? v(F.vorsteuer) : vorAuto;
-    const zahlAuto = ustOut - vor, zahl = F.ustInc !== "" && F.ustInc !== undefined ? v(F.ustInc) : zahlAuto;
-    // USt-Posten mit Datum, aber ohne Betrag: mit 3 × Zahllast geschätzt
-    const debts = finDebts(F), open = debts.map(d => v(d.a) > 0 ? { ...d, ea: v(d.a) } : d.typ === "ust" && d.due && zahl > 0 ? { ...d, ea: 3 * zahl, est: true } : null).filter(d => d && !d.paid), openSum = open.reduce((s, d) => s + d.ea, 0);
-    const openP = 0, openG = openSum;   // Privates gehört nicht mehr ins Dashboard
-    const nk = nowYM(), privOn = [], inc0 = [];   // „zählt“ abgehakte Einnahmen
-    const privSum = privOn.filter(r => finAct(r, nk)).reduce((n, r) => n + privAvg(r), 0), sparM = privOn.filter(r => r.g === "vor" && finAct(r, nk)).reduce((n, r) => n + privAvg(r), 0);
-    const other = inc0.reduce((n, r) => n + (finAct(r, nk) ? v(r.a) : 0), 0);
-    const shopNet = F.shopInc !== "" && F.shopInc !== undefined ? v(F.shopInc) : tx.net, income = shopNet + other, ent = F.entnahme !== "" && F.entnahme !== undefined ? v(F.entnahme) : shopNet;   // Entnahme aufs Privatkonto: leer = ganzes Shop-Einkommen nach Steuer
-    // Fälligkeiten: einzeln oder in Raten, ohne Datum = sofort (diesen Monat)
-    const base = new Date(today.getFullYear(), today.getMonth(), 1), months = [];
-    for (let i = 0; i < 12; i++) months.push({ d: new Date(base.getFullYear(), base.getMonth() + i, 1), pay: 0, payG: 0, payP: 0, items: [] });
-    const idx = ds => { const d = ds ? new Date(ds + "T00:00:00") : today; const k = (d.getFullYear() - base.getFullYear()) * 12 + d.getMonth() - base.getMonth(); return Math.max(0, k); };
-    open.forEach(d => {
-      const n = Math.max(0, Math.floor(v(d.raten)));
-      if (n > 1) { const k0 = idx(d.due); for (let k = 0; k < n; k++) if (months[k0 + k]) { months[k0 + k].pay += d.ea / n; months[k0 + k]["payG"] += d.ea / n; months[k0 + k].items.push(`${d.n} (Rate ${k + 1}/${n})`); } }
-      else { const k = idx(d.due); if (months[k]) { months[k].pay += d.ea; months[k]["payG"] += d.ea; months[k].items.push(d.n + (d.est ? " (geschätzt)" : "")); } }
-    });
-    // laufende USt: jedes Quartal wird am 10. des Folgemonats fällig, ab dem letzten eingetragenen USt-Posten
-    let lastUst = ""; debts.forEach(d => { if (d.typ === "ust" && d.due && d.due > lastUst) lastUst = d.due; });
-    if (F.auto && regel) {
-      for (let k = 0; k < 12; k++) {
-        const d = months[k].d, mo = d.getMonth(), ds = isoD(new Date(d.getFullYear(), mo, 10));
-        if ([0, 3, 6, 9].includes(mo) && ds > lastUst && ds > td) { const q = mo === 0 ? "Q4" : "Q" + (mo / 3); const amt = 3 * zahl; months[k].pay += amt; months[k].payG += amt; months[k].items.push(`USt ${q} (geschätzt)`); }
-      }
-    }
-    privOn.filter(r => r.rh === "o" && r.once && v(r.a) > 0).forEach(r => { const k = ymKey(r.once) - nk; if (months[k]) months[k].once = (months[k].once || []).concat([`${r.n || "Einmalig"} −${eur0(v(r.a))}`]); });
-    let balG = liquidG, balP = liquidP;
-    const proj = months.map(x => { const key = x.d.getFullYear() * 12 + x.d.getMonth();
-      balG += shopNet - ent + (F.auto && regel ? zahl : 0) - x.payG;
-      balP += 0;
-      return { ...x, balG, balP, bal: balG + balP }; });
-    const next = [...open].filter(d => d.due).sort((a, b) => a.due.localeCompare(b.due))[0];
-    // Säumniszuschlag: 1 % pro angefangenem Monat auf überfällige Steuern
-    const late = open.filter(d => d.typ === "ust" && (!d.due || d.due < td)).reduce((s, d) => s + d.ea, 0);
-    const rateOf = list => list.reduce((s, d) => s + (v(d.raten) > 1 ? d.ea / Math.floor(v(d.raten)) : 0), 0);
-    const monthlyRate = rateOf(open), rateP = 0, rateG = monthlyRate - rateP;
-    const surplusP = ent + other - privSum - rateP, surplusG = shopNet - ent - rateG;
-    return { F, T, m, tx, shopNet, zahlAuto, regel, saved, liquid, liquidG, liquidP, openG, openP, ent, rateP, rateG, surplusP, surplusG, open, openSum, ustOut, vor, vorAuto, zahl, privSum, sparM, other, income, proj, next, late, monthlyRate, td, surplus: surplusP + surplusG, lastUst };
-  }
-  const FTABS = [["uebersicht", "Geld & Prognose"], ["konto", "Kontoauszüge"]];
-  let finTab = LS.get("hlz-app-ftab") || "uebersicht"; if (!FTABS.some(x => x[0] === finTab)) finTab = "uebersicht";
-  const finDraw = () => { try { renderFinance(); } catch (e) { showErr(e); } };
-  function renderFinance() {
-    if (!SHOP) { shopLoad(); $("view").innerHTML = `<h1>${finTab === "konto" ? "Kontoauszüge" : "Geld &amp; Prognose"}</h1><p class="note">Lade …</p>`; return; }
-    const c = finCalc(), F = c.F, td = c.td;
-    const free = c.liquid - c.openSum;
-    const tile = (l, big, note, color, tip) => `<div class="tile"><span class="label">${l}${tip ? info(tip) : ""}</span><span class="num" style="font-size:1.25rem${color ? ";color:var(--" + color + ")" : ""}">${big}</span><span class="note">${note}</span></div>`;
-    const inp = (attr, val, unit) => numIn(attr, val, unit);
-    const days = ds => Math.round((new Date(ds + "T00:00:00") - new Date(td + "T00:00:00")) / 864e5);
-    const when = ds => { if (!ds) return `<strong style="color:var(--bad)">sofort</strong>`; const n = days(ds); return n < 0 ? `<strong style="color:var(--bad)">${-n} Tage überfällig</strong>` : n === 0 ? "heute" : `in ${n} Tagen`; };
-    const row = (k, r, cols) => cols;
-    const debtRows = F.debts.map((d, i, arr) => [
-      `<div class="inp"><input type="text" data-finl="debts|${d.id}|n" value="${esc(d.n)}"></div>`,
-      inp(`data-finl="debts|${d.id}|a"`, d.a, "€"),
-      `<div class="inp"><input type="date" data-finl="debts|${d.id}|due" value="${esc(d.due)}"></div>`,
-      inp(`data-finl="debts|${d.id}|raten"`, d.raten, "Mon."),
-      d.paid ? `<span class="note">bezahlt</span>` : (v(d.a) > 0 ? when(d.due) : (c.open.find(o => o.id === d.id) || {}).est ? `${when(d.due)}<br><span class="note">geschätzt ${eur0(c.open.find(o => o.id === d.id).ea)}</span>` : `<span class="note">Betrag fehlt</span>`),
-      `<div class="chkcol"><label class="note"><input type="checkbox" data-finl="debts|${d.id}|ust" ${d.typ === "ust" ? "checked" : ""}> USt</label><label class="note"><input type="checkbox" data-finl="debts|${d.id}|paid" ${d.paid ? "checked" : ""}> bezahlt</label></div>`,
-      `<span style="white-space:nowrap"><span class="mvbtns"><button type="button" class="btn" data-fin-move="debts|${d.id}|-1" aria-label="Nach oben" title="Nach oben">▲</button><button type="button" class="btn" data-fin-move="debts|${d.id}|1" aria-label="Nach unten" title="Nach unten">▼</button></span> <button class="btn" data-fin-del="debts|${d.id}" aria-label="Löschen">×</button></span>`
-    ]);
-    const monthOpts = (sel, blank) => { const base = nowYM(), keys = Array.from({ length: 36 }, (_, i) => base + i); if (sel && !keys.includes(ymKey(sel))) keys.unshift(ymKey(sel));
-      return `<option value="">${blank}</option>` + keys.map(k => `<option value="${ymVal(k)}" ${ymVal(k) === sel ? "selected" : ""}>${MN[k % 12]} ${Math.floor(k / 12)}</option>`).join(""); };
-    const rhOpts = cur => [["m", "jeden Monat"], ["q", "alle 3 Monate"], ["y", "1× im Jahr"], ["o", "einmalig"]].map(([k, l]) => `<option value="${k}" ${(cur || "m") === k ? "selected" : ""}>${l}</option>`).join("");
-    const moOpts = cur => MN.map((x, i) => `<option value="${i}" ${String(cur || 0) === String(i) ? "selected" : ""}>${x}</option>`).join("");
-    const sel = (attr, opts) => `<div class="inp"><select ${attr}>${opts}</select></div>`;
-    const nk0 = nowYM();
-    const privGrp = ([g, title]) => {
-      const rows = F.priv.filter(r => (r.g || "leben") === g), tot = rows.filter(r => r.inc !== false && finAct(r, nk0)).reduce((n, r) => n + privAvg(r), 0);
-      return `<h3>${title}</h3><div class="tablewrap"><table class="anatable mtab"><thead><tr><th>Posten</th><th class="r">Betrag</th><th>Rhythmus</th><th>zahlt im</th><th>von</th><th>bis</th><th class="r">Ø pro Monat</th><th>zählt</th><th></th></tr></thead><tbody>
-        ${rows.map(r => `<tr class="${r.inc === false ? "off" : ""}"><td><div class="inp"><input type="text" data-finl="priv|${r.id}|n" value="${esc(r.n)}"></div></td><td>${numIn(`data-finl="priv|${r.id}|a"`, r.a, "€")}</td><td>${sel(`data-finl="priv|${r.id}|rh"`, rhOpts(r.rh))}</td><td>${r.rh === "o" ? sel(`data-finl="priv|${r.id}|once"`, monthOpts(r.once, "Monat wählen")) : (r.rh === "q" || r.rh === "y") ? sel(`data-finl="priv|${r.id}|mo"`, moOpts(r.mo)) : `<span class="note">–</span>`}</td><td>${r.rh === "o" ? `<span class="note">–</span>` : sel(`data-finl="priv|${r.id}|from"`, monthOpts(r.from, "sofort"))}</td><td>${r.rh === "o" ? `<span class="note">–</span>` : sel(`data-finl="priv|${r.id}|to"`, monthOpts(r.to, "unbefristet"))}</td><td class="r num">${r.rh === "o" ? `<span class="note">einmalig${v(r.a) && !r.once ? ", Monat fehlt" : ""}</span>` : eur(privAvg(r))}</td><td><input type="checkbox" data-finl="priv|${r.id}|inc" ${r.inc !== false ? "checked" : ""} aria-label="zählt im Budget mit"></td><td><button class="btn" data-fin-del="priv|${r.id}" aria-label="Löschen">×</button></td></tr>`).join("")}
-        <tr class="tot"><td><strong>Gesamt</strong> <span class="note">(laufende Posten, Ø pro Monat)</span></td><td></td><td></td><td></td><td></td><td></td><td class="r num"><strong>${eur(tot)}</strong></td><td></td><td></td></tr></tbody></table></div>
-        <div class="btns" style="margin:8px 0 14px"><button class="btn" data-fin-add="priv:${g}">+ Posten</button></div>`;
-    };
-    const incRows = (F.income || []).map(r => [`<div class="inp"><input type="text" data-finl="income|${r.id}|n" value="${esc(r.n)}"></div>`, numIn(`data-finl="income|${r.id}|a"`, r.a, "€ / Monat"), sel(`data-finl="income|${r.id}|from"`, monthOpts(r.from, "sofort")), sel(`data-finl="income|${r.id}|to"`, monthOpts(r.to, "unbefristet")), `<input type="checkbox" data-finl="income|${r.id}|inc" ${r.inc !== false ? "checked" : ""} aria-label="zählt im Budget mit">`, `<button class="btn" data-fin-del="income|${r.id}" aria-label="Löschen">×</button>`]);
-    const projRows = c.proj.map(x => [`<strong>${x.d.toLocaleDateString("de-DE", { month: "long", year: "numeric" })}</strong>`, x.pay > 0 || (x.once || []).length ? `<span class="note">${esc(x.items.concat(x.once || []).join(" · "))}</span>${x.pay > 0 ? `<br>−${eur0(x.pay)}` : ""}` : `<span class="note">–</span>`, `<strong class="num" style="color:var(--${x.balG < 0 ? "bad" : "good"})">${eur0(x.balG)}</strong>`]);
-        const hasSales = c.T.qty > 0, hasSalesEnt = hasSales, noMoney = F.kontoG === "" && F.guthaben === "" && F.guthabenS === "";
-    $("view").innerHTML = `
-      <h1>${finTab === "konto" ? "Kontoauszüge" : "Geld &amp; Prognose"}</h1>${subBar([["finanzen", "Geld &amp; Prognose"], ["konto", "Kontoauszüge"]], finTab === "konto" ? "konto" : "finanzen")}
-      <p class="note" data-fs="uebersicht">Die Zahlungen in dieser Prognose haben den Stand vom ${buStand()}. Gepflegt werden Zahlungen und Fristen jetzt in <a href="${BU_APP}" target="_blank" rel="noopener">HLZ-Buchhaltung/Steuer ↗</a>. Für eine aktuelle Prognose sag Claude im Chat: „Zahlungen nach HLZ-DATA übertragen“.</p>
-
-      <section class="box" data-fs="uebersicht" style="border-color:var(--accent)">
-        <span class="label" style="font-size:.85rem">Nach allen Zahlungen bleibt${info("Geld auf dem Geschäftskonto (auch Etsy- und Shopify-Guthaben) minus alles, was du noch zahlen musst: Steuern und Schulden, auch die später fälligen.")}</span>
-        <span class="num" style="font-size:2.4rem;color:var(--${noMoney ? "muted" : free < 0 ? "bad" : "good"})">${noMoney ? "–" : eur0(free)}</span>
-        <div class="finmini"><span>Geld da <strong>${eur0(c.liquid)}</strong></span><span>Noch zu zahlen <strong>−${eur0(c.openSum)}</strong></span>${(() => { const n90 = c.open.filter(d => d.due && days(d.due) <= 90).reduce((n, d) => n + d.ea, 0); return n90 > 0 && n90 < c.openSum ? `<span>davon in 90 Tagen <strong>−${eur0(n90)}</strong></span>` : ""; })()}${c.saved ? `<span>Gespart (Spaces) <strong>${eur0(c.saved)}</strong></span>` : ""}</div>
-        <ul class="finbrief">${finBrief(c).map(x => `<li>${x}</li>`).join("")}</ul>
-      </section>
-      <div class="tiles" data-fs="uebersicht" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">
-        ${tile("Geschäftskonto", eur0(c.liquidG - c.openG), `${eur0(c.liquidG)} da − ${eur0(c.openG)} offen`, c.liquidG - c.openG < 0 ? "bad" : "good", "Geschäftskonto plus Guthaben bei Etsy, PayPal und Shopify, abzüglich aller offenen Posten, die du dort „von Geschäft“ eingetragen hast (Umsatzsteuer usw.).")}
-        ${tile("Nächste Zahlung", c.next ? (c.next.est ? "ca. " : "") + eur0(c.next.ea) : "–", c.next ? `${esc(c.next.n)} · ${dDE(c.next.due)} (${when(c.next.due).replace(/<[^>]+>/g, "")})` : "Kein Posten mit Datum")}
-        ${tile("Pro Monat übrig", hasSales ? eur0(c.surplusG) : "–", hasSales ? "Shop-Einkommen − Entnahme − Raten, ohne USt" : "Noch keine Verkaufszahlen", hasSales ? (c.surplus < 0 ? "bad" : "good") : "", "Shop-Einkommen nach Steuer (aus der Auswertung) + weitere Einnahmen − private Ausgaben − Raten. Die Umsatzsteuer ist nicht dabei, die gehört dem Finanzamt.")}
-      </div>
-
-      <section class="box" data-fs="uebersicht" style="margin-top:12px"><h2>Wie viel Geld ist da?</h2>
-        <div class="finrow">
-          <div class="field"><label>Geschäftskonto</label>${inp('data-fin="kontoG"', F.kontoG, "€")}</div>
-          <div class="field"><label>Etsy-Guthaben</label>${inp('data-fin="guthaben"', F.guthaben, "€")}</div>
-          <div class="field"><label>Shopify-Guthaben</label>${inp('data-fin="guthabenS"', F.guthabenS, "€")}</div>
-          <div class="field"><label>Space 1 und 2</label><div class="finpair">${inp('data-fin="spaceA"', F.spaceA, "€")}${inp('data-fin="spaceB"', F.spaceB, "€")}</div></div>
-        </div>
-        <small class="note">${F.stand ? "Stand " + dDE(F.stand) + ". " : ""}Etsy- und Shopify-Guthaben zählen zum Geschäftskonto, Spaces sind extra.</small>
-      </section>
-      <section class="box" data-fs="uebersicht" style="margin-top:12px"><h2>Was kommt jeden Monat?</h2>
-        <div class="finrow" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-          <div class="field"><label>Shop-Einkommen${info("Was der Shop nach Steuern bringt. Leer = Schätzung der App aus Verkäufen und Artikeln. Weicht sie von deiner Wirklichkeit ab, trag deinen echten Wert ein.")}</label>${inp('data-fin="shopInc"', F.shopInc, "€")}<small>Schätzung: ${hasSalesEnt ? eur0(c.tx.net) : "–"}</small></div>
-          <div class="field"><label>Entnahme fürs Privatkonto${info("Was du dir jeden Monat vom Geschäftskonto aufs Privatkonto überweist. Leer = das ganze Shop-Einkommen.")}</label>${inp('data-fin="entnahme"', F.entnahme, "€")}<small>Leer = alles</small></div>
-          <div class="field"><label>Umsatzsteuer zurücklegen${info("So viel legst du jeden Monat fürs Finanzamt zurück. Leer = Schätzung der App (Umsatz minus Vorsteuer). Nimm den echten Wert aus Lexware, wenn du ihn kennst.")}</label>${inp('data-fin="ustInc"', F.ustInc, "€")}<small>Schätzung: ${eur0(c.zahlAuto)}</small></div>
-        </div>
-      </section>
-
-
-
-      </section>
-
-      <section class="box" data-fs="uebersicht" style="margin-top:12px"><h2>Umsatzsteuer, die du zurücklegen musst${info("Aus deinen Verkäufen: 19 % Umsatzsteuer auf den Umsatz, minus Vorsteuer aus deinen Einkäufen. Etsy-Gebühren zählen nicht, die kommen aus Irland ohne Vorsteuer. Für ein einzelnes Quartal gilt die echte Zahl aus Lexware.")}</h2>
-        ${!c.regel ? `<p class="note">Kleinunternehmer: keine USt.</p>` : !hasSales ? `<p class="note">Noch keine Verkaufszahlen.</p>` : `
-        ${anaTable(["", "Monat", "Quartal"], [
-          ["USt auf Umsatz", eur0(c.ustOut), eur0(3 * c.ustOut)],
-          [`Vorsteuer ${F.vorsteuer !== "" && F.vorsteuer !== undefined ? "(deine Zahl)" : "(Schätzung)"}`, "−" + eur0(c.vor), "−" + eur0(3 * c.vor)],
-          ["<strong>Zahllast</strong>" + (F.ustInc !== "" && F.ustInc !== undefined ? " (dein Wert aus „Was kommt jeden Monat?“)" : ""), `<strong>${eur0(c.zahl)}</strong>`, `<strong>${eur0(3 * c.zahl)}</strong>`]
-        ], [1, 2])}
-        <div class="anagrid" style="margin-top:10px">
-          <div class="field"><label>Echte Vorsteuer pro Monat (optional)${info("Aus Lexware oder der letzten Voranmeldung. Leer = Schätzung. Miete, Maschinen und Software fehlen in der Schätzung, die echte Zahl ist meist höher.")}</label>${inp('data-fin="vorsteuer"', F.vorsteuer, "€")}</div>
-          <div class="field"><label><input type="checkbox" data-fin="auto" ${F.auto ? "checked" : ""}> Kommende Quartale automatisch einplanen${info("Plant in der Prognose jedes Quartal (10.01., 10.04., 10.07., 10.10.) mit 3 × Zahllast ein.")}</label></div>
-        </div>`}
-      </section>
-
-
-
-      <section class="box" data-fs="uebersicht" style="margin-top:12px"><h2>Pro Monat${info("Shop-Einkommen minus Entnahme und Raten. Die Umsatzsteuer ist nicht drin, die steht bei „Zahlungen“.")}</h2>
-        ${anaTable(["", "Geschäftskonto"], [
-          [`Rein${info("Shop-Einkommen nach Steuer" + (F.shopInc !== "" && F.shopInc !== undefined ? " (dein Wert)." : " (Schätzung der App)."))}`, hasSales || F.shopInc !== "" ? eur0(c.shopNet) : "–"],
-          [`Raus${info("Entnahme (was du dir aufs Privatkonto überweist) plus Raten.")}`, eur0(-(c.ent + c.rateG)).replace("−0 €", "0 €")],
-          ["<strong>Übrig</strong>", `<strong style="color:var(--${c.surplusG < 0 ? "bad" : "good"})">${hasSales || F.shopInc !== "" ? eur0(c.surplusG) : "–"}</strong>`]
-        ], [1])}
-      </section>
-
-      <section class="box" data-fs="uebersicht" style="margin-top:12px"><h2>Die nächsten 12 Monate${info("Kontostand am Monatsende, wenn alles wie geplant läuft: heutiges Geld + was pro Monat übrig bleibt − alle Zahlungen. Rot = Minus. Schulden und Umsatzsteuer laufen übers Geschäftskonto, wenn dort „Geschäft“ steht.")}</h2>
-        ${anaTable(["Monat", "Fällig (Schulden, USt)", "Geschäftskonto"], projRows, [2])}
-      </section>
-      ${finTipsMini(c)}
-      ${bankHTML()}`;
-    if (BANK === null) bankLoad();
-    document.querySelectorAll("#view [data-fs]").forEach(el => { el.style.display = el.dataset.fs === finTab ? "" : "none"; });
-  }
-  document.addEventListener("click", e => {
-    const t = e.target.closest("[data-butab]"); if (!t || view !== "finanzen") return;
-    const k = t.dataset.butab;
-    if (k.startsWith("fin-")) { finTab = k.slice(4); LS.set("hlz-app-ftab", finTab); finDraw(); window.scrollTo(0, 0); return; }
-    bu.tab = k; location.hash = "#buchhaltung";
-  });
-  document.addEventListener("change", e => {
-    if (view !== "finanzen") return;
-    const t = e.target, d = t.dataset || {}, F = FIN(), val = t.type === "checkbox" ? t.checked : t.value;
-    // Datum: der Browser meldet schon beim Tippen der ersten Jahresziffer. Nur gültige Jahre speichern, neu zeichnen erst beim Verlassen des Felds.
-    if (t.type === "date") { finCommitDates(); return; }
-    if (d.fin) { F[d.fin] = val; if (["kontoG", "kontoP", "guthaben", "guthabenS", "bar", "spaceA", "spaceB"].includes(d.fin)) F.stand = isoD(new Date()); }
-    else if (d.finl) { const [k, id, f] = d.finl.split("|"), r = F[k].find(x => x.id === id); if (!r) { toast("Die Liste wurde gerade aktualisiert, bitte nochmal eintragen."); return finDraw(); } if (f === "ust") r.typ = val ? "ust" : "sonst"; else if (/^m\d+$/.test(f)) { r.m = r.m || Array(12).fill(""); r.m[+f.slice(1)] = val; } else r[f] = val; }
-    else return;
-    saveSettings();
-    if (t.type === "checkbox" || t.tagName === "SELECT") finDraw(); else finSoon();
-  });
-  // Summen aktualisieren: erst wenn der Cursor in keinem Feld mehr steht (sonst springt er beim Tab-Durchtippen raus)
-  let finTimer = null;
-  function finSoon() {
-    clearTimeout(finTimer);
-    finTimer = setTimeout(() => {
-      if (view !== "finanzen") return;
-      if (typing()) return finSoon();
-      const sy = window.scrollY; finDraw(); window.scrollTo(0, sy);
-    }, 700);
-  }
-  // neu zeichnen und den Fokus (z. B. nach Tab ins nächste Feld) und die Scrollposition behalten
-  function finRerender() {
-    const ae = document.activeElement, dd = ae && ae.dataset, key = dd && (dd.fin ? `[data-fin="${dd.fin}"]` : dd.finl ? `[data-finl="${dd.finl}"]` : ""), sy = window.scrollY;
-    finDraw(); window.scrollTo(0, sy);
-    if (key) { const el = document.querySelector(key); if (el) { el.focus(); if (el.select && el.type !== "checkbox") el.select(); } }
-  }
-  // Datumsfelder sichern, ohne neu zu zeichnen: zweistelliges Jahr (26) wird 2026, unsinnige Jahre werden ignoriert
-  function finCommitDates() {
-    if (view !== "finanzen") return false;
-    let changed = false;
-    document.querySelectorAll('#view input[type=date][data-finl]').forEach(el => {
-      let val = el.value; if (!val) return;
-      let y = +val.slice(0, 4); if (y < 100) { y += 2000; val = y + val.slice(4); }
-      if (y < 2000 || y > 2100) return;
-      const [k, id, f] = el.dataset.finl.split("|"), r = FIN()[k].find(x => x.id === id);
-      if (r && r[f] !== val) { r[f] = val; changed = true; el.dataset.finPending = "1"; }
-    });
-    if (changed) saveSettings();
-    return changed;
-  }
-  document.addEventListener("input", e => { if (e.target.type === "date") finCommitDates(); });
-  window.addEventListener("blur", finCommitDates);
-  window.addEventListener("pagehide", finCommitDates);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) finCommitDates(); });
-  document.addEventListener("focusout", e => {
-    if (view !== "finanzen" || !e.target.dataset || e.target.type !== "date") return;
-    finCommitDates(); if (e.target.dataset.finPending) { delete e.target.dataset.finPending; finDraw(); }
-  });
-  document.addEventListener("click", e => {
-    if (view !== "finanzen") return;
-    const mvb = e.target.closest("[data-fin-move]");
-    if (mvb) { const [k, id, d] = mvb.dataset.finMove.split("|"), L = FIN()[k], i = L.findIndex(x => x.id === id), j = i + (+d); if (i < 0 || j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; saveSettings(); finRerender(); return; }
-    const t = e.target.closest("[data-fin-add],[data-fin-del]"); if (!t) return;
-    const F = FIN();
-    if (t.dataset.finAdd) { const [k, g] = t.dataset.finAdd.split(":"); F[k].push(k === "debts" ? { id: uid(), n: "", a: "", due: "", typ: "sonst", raten: "", paid: false } : k === "income" ? { id: uid(), n: "", a: "", from: "", to: "" } : prow(uid(), g, "", "")); }
-    else { const [k, id] = t.dataset.finDel.split("|"); F[k] = F[k].filter(x => x.id !== id); }
-    saveSettings(); finRerender();
-  });
-
-  // ---------- Kontoauszüge (Import, Kategorien, Auswertung) ----------
-  let BANK = null, bankLoading = false, bankMsg = "", bankAcc = LS.get("hlz-app-bankacc") || "g", bankView = LS.get("hlz-app-bankview") || "g", bankDelAsk = false;
-  const BANK_CATS = {
-    g: ["E Etsy-Auszahlungen", "E PayPal", "E Shopify/Stripe", "E Sonstige Einnahmen", "F Shopify Capital (Kredit-Auszahlung)", "A Versand (Post/DHL/shipcloud)", "A Material/Holz/Zubehör", "A Zulieferer/Fertigung (Böttcher, Stauch)", "A Werkstattmiete", "A Software/Abos/KI/Telefon", "A Werbung (Google Ads)", "A Shopify Capital (Rückzahlung)", "A Ratenzahlung N26", "A Ladengemeinschaft Fünfeck", "A Versicherung (HUK Betrieb)", "A Amazon/Temu/Einkäufe", "A Fahrzeug/Tanken/Maut", "A PayPal-Zahlungen", "A Gebühren/Kammer/Kfz-Steuer", "A Sonstiges", "T Umsatzsteuer-Zahlung Finanzamt", "T Steuer-Erstattung", "T Steuern Finanzamt (Zahlung)", "P Privates über Geschäftskonto (Lebensmittel, Freizeit)", "INTERN Konto Geschäft ⇄ Privat", "INTERN Darlehen von Privat", "INTERN Spaces (Steuer-Rücklagen)"],
-    p: ["E Einkommensteuer-Erstattung", "E Bundeswehr (Besoldung/Lehrgangsgebühren)", "E Versicherung/Krankenkasse Erstattung", "E Sonstige Gutschriften", "P Miete", "P Strom", "P Krankenversicherung (TK)", "P Versicherungen", "P Fitness", "P Sparen/ETF (Trade Republic)", "P Gleitschirm/Fliegen", "P Fahrschule C/CE (Datapart, erstattet)", "P Reisen", "P Lebensmittel", "P Tanken/Auto", "P Bargeld", "P Marlene Sophie", "P GEZ/Rundfunk", "P PayPal/Online-Käufe", "P Restaurants/Freizeit/Sonstiges (Karte)", "P Überweisungen an Personen (Splitwise, Freunde)", "P Sonstiges", "INTERN Konto Geschäft ⇄ Privat", "INTERN Darlehen/Auslage an Geschäft"]
-  };
-  const BANK_GR = { E: "Einnahmen", F: "Finanzierung", A: "Betriebsausgaben", T: "Steuern", P: "Privat", INTERN: "Umbuchungen (zählen nicht)" };
-  const catPref = c => c.split(" ")[0], catOrder = c => ["E", "F", "A", "T", "P", "INTERN"].indexOf(catPref(c));
-  const partnerKey = p => String(p || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 40);
   const rx = (s, t) => new RegExp(s, "i").test(t);
-  const BANK_G_RULES = [["A Werkstattmiete", "apa grundst"], ["A Versand (Post/DHL/shipcloud)", "deutsche post|dhl|shipcloud|packs gmbh|ips karton"], ["A Material/Holz/Zubehör", "zeg zentral|hornbach|bauhaus|obi |toom|dehner|kassenklingeln|burnair"], ["A Zulieferer/Fertigung (Böttcher, Stauch)", "bottcher|stauch"], ["A Ratenzahlung N26", "n26 ratenzahlung"], ["A Software/Abos/KI/Telefon", "billbee|haufe|buhl|anthropic|claude|openai|google workspace|congstar|e-plus|shopify\\*|n26|lexware|canva|adobe"], ["A Werbung (Google Ads)", "google ads|google \\*ads|pinterest"], ["A Shopify Capital (Rückzahlung)", "shopify capital"], ["A Ratenzahlung N26", "n26 ratenzahlung"], ["A Ladengemeinschaft Fünfeck", "f[uü]nfeck"], ["A Versicherung (HUK Betrieb)", "huk"], ["A Amazon/Temu/Einkäufe", "amazon|amzn|temu|b2b prime|aliexpress|ebay"], ["A Fahrzeug/Tanken/Maut", "tankstelle|orlen|jet-sb|total service|genol|asfinag|caravaning|aral|shell|agip"], ["A PayPal-Zahlungen", "paypal"], ["P Privates über Geschäftskonto (Lebensmittel, Freizeit)", "aldi|kaufland|gerlitzen|lidl|rewe|edeka"]];
-  const BANK_P_RULES = [["P Miete", "otto (gottlieb )?maier"], ["P Strom", "stadtwerke"], ["P Krankenversicherung (TK)", "techniker"], ["P Versicherungen", "gothaer|barmenia|cosmos|huk"], ["P Fitness", "fitness first"], ["P Sparen/ETF (Trade Republic)", "trade republic"], ["P Gleitschirm/Fliegen", "luftikus|hangegleiter|paraglid|adelboden|flugschule"], ["P Fahrschule C/CE (Datapart, erstattet)", "datapart"], ["P Reisen", "johannes blum|thailand|flug|bergbahn|gerlitzen|snocks"], ["P Lebensmittel", "aldi|rewe|kaufland|lidl|edeka|netto|penny|dm drogerie|mueller|müller|rossmann|baecker|metzger|pflanzen"], ["P Tanken/Auto", "tankstelle|orlen|aral|agip|total|jet |shell|trento|bolt|parkhaus|parken|park"], ["P Bargeld", "bargeld"], ["P Marlene Sophie", "marlene sophie"], ["P GEZ/Rundfunk", "rundfunk"], ["P PayPal/Online-Käufe", "paypal|otto payments|amazon|google|temu|decathlon|new yorker|deichmann|schuhhaus|fileworld|b2c|ebikes"]];
-  function bankCat(r, acc, F) {
-    const key = partnerKey(r.p); if (F.rules && F.rules[key]) return F.rules[key];
-    const p = String(r.p || "").toLowerCase(), ref = String(r.r || "").toLowerCase(), a = r.a;
-    const names = String(F.selfNames || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    const self = names.length && new RegExp("^(" + names.join("|") + ")").test(p);
-    if (acc === "p") {
-      if (self) return a < 0 && ref.includes("hlzladen") ? "INTERN Darlehen/Auslage an Geschäft" : "INTERN Konto Geschäft ⇄ Privat";
-      if (a > 0) return rx("finanzamt", p) ? "E Einkommensteuer-Erstattung" : p.includes("bundeskasse") ? "E Bundeswehr (Besoldung/Lehrgangsgebühren)" : rx("techniker|huk|gothaer|barmenia|cosmos", p) ? "E Versicherung/Krankenkasse Erstattung" : "E Sonstige Gutschriften";
-      for (const [c, s] of BANK_P_RULES) if (rx(s, p)) return c;
-      if (p.startsWith("visa")) return "P Restaurants/Freizeit/Sonstiges (Karte)";
-      if (/^[a-zäöüß\-. ]+$/.test(p)) return "P Überweisungen an Personen (Splitwise, Freunde)";
-      return "P Sonstiges";
-    }
-    if (self) return a > 0 && ref.includes("hlzladen") ? "INTERN Darlehen von Privat" : "INTERN Konto Geschäft ⇄ Privat";
-    if (rx("^ustg steuer|^steuern/buchhaltung|einkommensverteiler", p + " " + ref)) return "INTERN Spaces (Steuer-Rücklagen)";
-    if (p.includes("finanzamt")) return a > 0 ? "T Steuer-Erstattung" : ref.includes("umsatzsteuer") ? "T Umsatzsteuer-Zahlung Finanzamt" : "T Steuern Finanzamt (Zahlung)";
-    if (rx("bundeskasse|handwerkskammer|rems-murr|stadt fellbach|abfall|grüne punkt|gruene punkt", p + " " + ref)) return "A Gebühren/Kammer/Kfz-Steuer";
-    if (a > 0) return p.includes("etsy") ? "E Etsy-Auszahlungen" : p.includes("paypal") ? "E PayPal" : (p.includes("banking circle") || ref.includes("shopify capital")) ? "F Shopify Capital (Kredit-Auszahlung)" : p.includes("stripe") ? "E Shopify/Stripe" : "E Sonstige Einnahmen";
-    for (const [c, s] of BANK_G_RULES) if (rx(s, p)) return c;
-    return "A Sonstiges";
-  }
-  // --- Datei lesen ---
   const bankDecode = buf => { try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { return new TextDecoder("windows-1252").decode(buf); } };
   function bankTable(text, d) {
     const rows = []; let row = [], f = "", q = false;
@@ -4443,238 +4092,8 @@ Regeln: "preis" ist der Einzelpreis brutto in Euro und nur gesetzt, wenn ein Pre
     return { rows: out, saldo, ignored, from: out.reduce((m, x) => !m || x.d < m ? x.d : m, ""), to: out.reduce((m, x) => !m || x.d > m ? x.d : m, "") };
   }
   const bankAmt = (s, euro) => { s = String(s ?? "").replace(/\s|€/g, ""); s = euro || /,\d{1,2}$/.test(s) ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, ""); return parseFloat(s); };
-  const bankHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-  // --- Speicher ---
-  async function bankLoad() {
-    if (BANK || bankLoading) return; bankLoading = true;
-    BANK = {};
-    try { (await store.loadBank()).forEach(d => BANK[d.id] = d); } catch (e) { toast("Kontoauszüge konnten nicht geladen werden."); }
-    bankLoading = false; if (view === "finanzen") finDraw(); else if (view === "auswertung") renderAnalysis();
-  }
-  const bankSave = d => persist("bk:" + d.id, () => store.saveBank(d));
-  async function bankImport(files) {
-    const acc = bankAcc; let added = 0, dup = 0, n = 0, ignored = 0, saldo = null, from = "", to = "";
-    for (const f of files) {
-      let res; try { res = bankParse(bankDecode(await f.arrayBuffer())); } catch (e) { bankMsg = `${f.name}: ${e.message}`; if (view === "finanzen") finDraw(); return bankMsg; }
-      n += res.rows.length; ignored += res.ignored; if (res.saldo !== null) saldo = res.saldo;
-      from = !from || (res.from && res.from < from) ? res.from : from; to = res.to > to ? res.to : to;
-      const seen = {}, byMonth = {};
-      res.rows.forEach(r => { const base = [r.d, r.a.toFixed(2), r.p.toLowerCase().slice(0, 30), r.r.toLowerCase().slice(0, 30)].join("|"); seen[base] = (seen[base] || 0) + 1; r.k = bankHash(base) + seen[base]; (byMonth[r.d.slice(0, 7)] = byMonth[r.d.slice(0, 7)] || []).push(r); });
-      Object.entries(byMonth).forEach(([m, rows]) => {
-        const id = acc + "-" + m, doc = BANK[id] || (BANK[id] = { id, acc, rows: [] }), have = new Set(doc.rows.map(x => x.k)); let add = 0;
-        rows.forEach(r => { if (have.has(r.k)) { dup++; return; } doc.rows.push({ k: r.k, d: r.d, p: r.p, r: r.r, a: r.a }); add++; });
-        if (add) { doc.rows.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0); bankSave(doc); added += add; }
-      });
-    }
-    const F = FIN(); let note = "";
-    if (saldo !== null && $("bankSaldo") && $("bankSaldo").checked) { F[acc === "g" ? "kontoG" : "kontoP"] = String(saldo); F.stand = isoD(new Date()); saveSettings(); note = ` Kontostand ${eur(saldo)} übernommen.`; }
-    bankView = acc; LS.set("hlz-app-bankview", bankView);
-    bankMsg = `${n} Buchungen gelesen (${dDE(from)} bis ${dDE(to)}): ${added} neu, ${dup} schon vorhanden${ignored ? `, ${ignored} Buchungen aus Unterkonten übersprungen` : ""}.${note}`;
-    if (view === "finanzen") finDraw();
-    return bankMsg;
-  }
-  // --- Auswertung ---
-  function bankRows(acc) { const F = FIN(), out = []; Object.values(BANK || {}).filter(d => d.acc === acc).forEach(d => d.rows.forEach(r => out.push({ ...r, cat: bankCat(r, acc, F) }))); return out; }
-  function bankPivot(acc) {
-    const rows = bankRows(acc); if (!rows.length) return null;
-    const byM = {}; rows.forEach(r => { const m = r.d.slice(0, 7); (byM[m] = byM[m] || []).push(r.d); });
-    let ms = Object.keys(byM).sort();
-    // angebrochene Monate am Anfang und Ende weglassen
-    if (ms.length > 2) { if (+byM[ms[0]].sort()[0].slice(8) > 5) ms = ms.slice(1); const last = ms[ms.length - 1]; if (+byM[last].sort().slice(-1)[0].slice(8) < 25) ms = ms.slice(0, -1); }
-    ms = ms.slice(-12);
-    const cats = {}; rows.forEach(r => { const m = r.d.slice(0, 7); if (!ms.includes(m)) return; const c = cats[r.cat] = cats[r.cat] || { by: {}, sum: 0 }; c.by[m] = (c.by[m] || 0) + r.a; c.sum += r.a; });
-    const names = Object.keys(cats).sort((x, y) => catOrder(x) - catOrder(y) || cats[x].sum - cats[y].sum);
-    const grp = {}; names.forEach(c => { const g = catPref(c); grp[g] = grp[g] || { by: {}, sum: 0 }; Object.entries(cats[c].by).forEach(([m, v]) => grp[g].by[m] = (grp[g].by[m] || 0) + v); grp[g].sum += cats[c].sum; });
-    return { rows, ms, cats, names, grp };
-  }
-  function bankHTML() {
-    const F = FIN(), rowsAll = Object.values(BANK || {}), nTot = rowsAll.reduce((n, d) => n + d.rows.length, 0);
-    let h = `<section class="box" data-fs="konto"><h2>Kontoauszüge Geschäftskonto</h2>
-      <p class="note">Neue Kontoauszüge lädst du unter <a href="#dokumente">Dokumente</a> hoch, die Buchungen landen automatisch hier.</p>
-      ${bankMsg ? `<p><strong>${esc(bankMsg)}</strong></p>` : ""}
-      <div class="field"><label for="bankSelf">Deine Namen (Komma getrennt)</label><div class="inp"><input type="text" id="bankSelf" data-fin="selfNames" value="${esc(F.selfNames || "")}"></div><small>Überweisungen an diese Namen sind Umbuchungen, keine Ausgaben.</small></div>
-    </section>`;
-    if (BANK === null) return h + `<section class="box" data-fs="konto"><p class="note">Lade Kontoauszüge …</p></section>`;
-    if (!nTot) return h + `<section class="box empty" data-fs="konto"><p>Noch keine Kontoauszüge.</p></section>`;
-    const has = { g: rowsAll.some(d => d.acc === "g"), p: false };
-    bankView = "g"; if (!has.g) return h + `<section class="box empty" data-fs="konto"><p>Noch keine Kontoauszüge vom Geschäftskonto.</p></section>`;
-    const pv = bankPivot(bankView); if (!pv) return h;
-    const mn = m => MN[+m.slice(5) - 1] + " " + m.slice(2, 4), nm = pv.ms.length || 1, tot = g => (pv.grp[g] || { sum: 0 }).sum;
-    const sumCat = (re, ex) => pv.names.filter(c => re.test(c) && !(ex && ex.test(c))).reduce((n, c) => n + pv.cats[c].sum, 0);
-    h += `<section class="box" data-fs="konto"><h2>Auswertung der letzten ${nm} Monate</h2>`;
-    if (bankView === "g") {
-      const gew = tot("E") + tot("A");
-      h += `<div class="tiles t3" style="margin-bottom:6px">
-        ${`<div class="tile"><span class="label">Einnahmen (Auszahlungen)</span><span class="num" style="font-size:1.25rem">${eur0(tot("E") / nm)}</span><span class="note">pro Monat, ${eur0(tot("E"))} gesamt</span></div>`}
-        ${`<div class="tile"><span class="label">Betriebsausgaben</span><span class="num" style="font-size:1.25rem">${eur0(tot("A") / nm)}</span><span class="note">pro Monat, ${eur0(tot("A"))} gesamt</span></div>`}
-        ${`<div class="tile"><span class="label">Cash-Gewinn vor Steuern</span><span class="num" style="font-size:1.25rem;color:var(--${gew >= 0 ? "good" : "bad"})">${eur0(gew / nm)}</span><span class="note">pro Monat, ${eur0(gew)} gesamt</span></div>`}
-      </div>`;
-      const ent = -(pv.cats["INTERN Konto Geschäft ⇄ Privat"] || { sum: 0 }).sum / nm;
-      h += `<p>Du hast dir im Schnitt <strong>${eur0(ent)}</strong> pro Monat aufs Privatkonto überwiesen. <button class="btn" data-bank-ent="${Math.round(ent)}">Als Entnahme übernehmen</button></p>`;
-    } else {
-      const lauf = -sumCat(/^P /, /Fahrschule/), eink = sumCat(/^E /);
-      h += `<div class="tiles t3" style="margin-bottom:6px">
-        ${`<div class="tile"><span class="label">Private Ausgaben, laufend</span><span class="num" style="font-size:1.25rem">${eur0(lauf / nm)}</span><span class="note">pro Monat, ohne Fahrschule (die wird erstattet)</span></div>`}
-        ${`<div class="tile"><span class="label">Einnahmen privat</span><span class="num" style="font-size:1.25rem">${eur0(eink / nm)}</span><span class="note">pro Monat: Erstattungen, Gehalt, Sonstiges (ohne Entnahmen)</span></div>`}
-        ${`<div class="tile"><span class="label">Umbuchungen (netto)</span><span class="num" style="font-size:1.25rem">${eur0(tot("INTERN") / nm)}</span><span class="note">pro Monat von/zu deinen anderen Konten</span></div>`}
-      </div>`;
-    }
-    h += `<div class="tablewrap"><table class="anatable mtab"><thead><tr><th>Kategorie</th>${pv.ms.map(m => `<th class="r">${mn(m)}</th>`).join("")}<th class="r">Summe</th><th class="r">Ø/Monat</th>${bankView === "p" ? "<th></th>" : ""}</tr></thead><tbody>`;
-    ["E", "F", "A", "T", "P", "INTERN"].forEach(g => {
-      const names = pv.names.filter(c => catPref(c) === g); if (!names.length) return;
-      names.forEach(c => h += `<tr><td>${esc(c)}</td>${pv.ms.map(m => `<td class="r num">${pv.cats[c].by[m] ? eur0(pv.cats[c].by[m]) : "–"}</td>`).join("")}<td class="r num"><strong>${eur0(pv.cats[c].sum)}</strong></td><td class="r num">${eur0(pv.cats[c].sum / nm)}</td>${bankView === "p" ? `<td>${g === "P" && pv.cats[c].sum < 0 ? `<button class="btn" data-bank-plan="${esc(c)}" title="Den Ø-Betrag als Posten in die Ausgabenplanung übernehmen">→ Plan</button>` : ""}</td>` : ""}</tr>`);
-      h += `<tr class="tot"><td><strong>${BANK_GR[g]}</strong></td>${pv.ms.map(m => `<td class="r num"><strong>${pv.grp[g].by[m] ? eur0(pv.grp[g].by[m]) : "–"}</strong></td>`).join("")}<td class="r num"><strong>${eur0(pv.grp[g].sum)}</strong></td><td class="r num"><strong>${eur0(pv.grp[g].sum / nm)}</strong></td>${bankView === "p" ? "<td></td>" : ""}</tr>`;
-    });
-    h += `</tbody></table></div></section>`;
-    // Partner prüfen
-    const byP = {}; pv.rows.forEach(r => { const k = partnerKey(r.p) || "(ohne Name)"; const o = byP[k] = byP[k] || { n: r.p || "(ohne Name)", cnt: 0, sum: 0, cat: r.cat, key: partnerKey(r.p) }; o.cnt++; o.sum += r.a; });
-    const list = Object.values(byP).sort((x, y) => Math.abs(y.sum) - Math.abs(x.sum)).slice(0, 40);
-    const opts = cur => BANK_CATS[bankView].concat(BANK_CATS[bankView].includes(cur) ? [] : [cur]).map(c => `<option value="${esc(c)}" ${c === cur ? "selected" : ""}>${esc(c)}</option>`).join("");
-    h += `<section class="box" data-fs="konto"><h2>Größte Partner prüfen</h2>
-      <p class="note">Hier stimmt die automatische Zuordnung vielleicht nicht. Wählst du eine andere Kategorie, merkt sich die App das für alle Buchungen dieses Partners (jetzt und bei künftigen Importen).</p>
-      <div class="tablewrap"><table class="anatable"><thead><tr><th>Partner</th><th class="r">Buchungen</th><th class="r">Summe</th><th>Kategorie</th></tr></thead><tbody>
-      ${list.map(o => `<tr><td>${esc(o.n.slice(0, 40))}</td><td class="r num">${o.cnt}</td><td class="r num">${eur0(o.sum)}</td><td><div class="inp"><select data-bankrule="${esc(o.key)}">${opts(o.cat)}</select></div></td></tr>`).join("")}
-      </tbody></table></div>
-      ${Object.keys(F.rules || {}).length ? `<p class="note">${Object.keys(F.rules).length} eigene Zuordnungen gespeichert.</p>` : ""}</section>
-      <section class="box" data-fs="konto"><h2>Daten verwalten</h2>
-      <p class="note">${nTot} Buchungen gespeichert (${rowsAll.filter(d => d.acc === "g").reduce((n, d) => n + d.rows.length, 0)} Geschäft, ${rowsAll.filter(d => d.acc === "p").reduce((n, d) => n + d.rows.length, 0)} Privat).</p>
-      ${bankDelAsk ? `<p><strong>Wirklich alle Kontoauszüge löschen?</strong> <button class="btn danger" data-bank-del="yes">Ja, alles löschen</button> <button class="btn" data-bank-del="no">Abbrechen</button></p>` : `<button class="btn danger" data-bank-del="ask">Alle Kontoauszüge löschen</button>`}</section>`;
-    return h;
-  }
-  document.addEventListener("change", async e => {
-    if (view !== "finanzen") return; const t = e.target;
-    if (t.id === "bankAccSel") { bankAcc = t.value; LS.set("hlz-app-bankacc", bankAcc); return; }
-    if (t.id === "bankFile" && t.files && t.files.length) { await bankLoad(); while (!BANK) await new Promise(r => setTimeout(r, 50)); const files = [...t.files]; t.value = ""; bankMsg = "Lese Datei …"; await bankImport(files); return; }
-    if (t.dataset.bankrule !== undefined) { const F = FIN(); F.rules = F.rules || {}; F.rules[t.dataset.bankrule] = t.value; saveSettings(); finDraw(); }
-  });
-  document.addEventListener("click", e => {
-    if (view !== "finanzen") return;
-    const t = e.target.closest("[data-bankview],[data-bank-ent],[data-bank-plan],[data-bank-del]"); if (!t) return;
-    const F = FIN(), d = t.dataset;
-    if (d.bankview) { bankView = d.bankview; LS.set("hlz-app-bankview", bankView); return finDraw(); }
-    if (d.bankEnt !== undefined) { F.entnahme = d.bankEnt; saveSettings(); toast("Entnahme " + eur0(+d.bankEnt) + " pro Monat übernommen"); return finDraw(); }
-    if (d.bankPlan) {
-      const pv = bankPivot("p"), c = pv && pv.cats[d.bankPlan]; if (!c) return;
-      const name = d.bankPlan.replace(/^P /, ""), amt = (Math.round(-c.sum / pv.ms.length * 100) / 100).toFixed(2).replace(/\.00$/, ""), ex = F.priv.find(r => r.n.toLowerCase() === name.toLowerCase());
-      if (ex) { ex.a = amt; ex.rh = "m"; ex.inc = true; ex.from = ""; ex.to = ""; } else F.priv.push({ id: "bk-" + bankHash(name), g: /sparen/i.test(name) ? "vor" : /versicher|krankenvers/i.test(name) ? "vers" : "leben", n: name, a: amt, rh: "m", mo: "0", from: "", to: "", inc: true });
-      saveSettings(); toast(`${name}: Ø ${amt} € pro Monat in die Planung übernommen`); return finDraw();
-    }
-    if (d.bankDel === "ask") { bankDelAsk = true; return finDraw(); }
-    if (d.bankDel === "no") { bankDelAsk = false; return finDraw(); }
-    if (d.bankDel === "yes") { bankDelAsk = false; const ids = Object.keys(BANK || {}); BANK = {}; ids.forEach(id => persist("bk:" + id, () => store.deleteBank(id))); bankMsg = "Alle Kontoauszüge gelöscht."; return finDraw(); }
-  });
-
-  // ---------- Klartext-Zusammenfassung und Tipps (rechnen sich bei jeder Änderung neu) ----------
   const MONTHS_FULL = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-  const monthName = d => MONTHS_FULL[d.getMonth()] + " " + d.getFullYear();
-  const ymName = s => MONTHS_FULL[+s.split("-")[1] - 1] + " " + s.split("-")[0];
-  // kurze Zusammenfassung: höchstens drei Sätze
-  function finBrief(c) {
-    const L = [], b = x => `<strong>${x}</strong>`;
-    if (c.next) L.push(`Als Nächstes: ${esc(c.next.n)}, ${c.next.est ? "ca. " : ""}${b(eur0(c.next.ea))} am ${dDE(c.next.due)}.`);
-    const accs = [["balG", "Geschäftskonto"]].map(([k, nm]) => { const i = c.proj.findIndex(x => x[k] < 0); return i < 0 ? null : { nm, d: c.proj[i].d, low: c.proj.reduce((w, x) => x[k] < w[k] ? x : w, c.proj[i])[k] }; }).filter(Boolean);
-    if (accs.length) L.push(accs.map(a => `${a.nm} im Minus ab ${b(monthName(a.d))} (tiefster Stand ${b(eur0(a.low))})`).join(", ") + ".");
-    else L.push("In den nächsten 12 Monaten bleibt das Geschäftskonto im Plus.");
-    L.push(`Pro Monat bleiben im Geschäft ${b(eur0(c.surplusG))}.`);
-    return L;
-  }
-  function finSummary(c) {
-    const F = c.F, free = c.liquid - c.openSum, L = [], b = x => `<strong>${x}</strong>`;
-    L.push(`${c.liquid < 0 ? "Deine Konten stehen zusammen im Minus:" : "Auf deinen Konten sind"} ${b(eur0(c.liquid))}. Du musst noch ${b(eur0(c.openSum))} an Steuern und Schulden zahlen. ${free < 0 ? `Dir fehlen also ${b(eur0(-free))}.` : `Danach bleiben ${b(eur0(free))} übrig.`}`);
-    const inc = c.ent + c.other, out = c.privSum;
-    L.push(`Pro Monat kommen privat ca. ${b(eur0(inc))} rein (Entnahme aus dem Shop plus weitere Einnahmen) und ca. ${b(eur0(out))} gehen raus${c.rateP > 0 ? `, dazu ${eur0(c.rateP)} Raten` : ""}. Es ${c.surplusP >= 0 ? `bleiben ${b(eur0(c.surplusP))}` : `fehlen ${b(eur0(-c.surplusP))}`} pro Monat auf dem Privatkonto.`);
-    if (c.next) L.push(`Als Nächstes musst du zahlen: ${b(esc(c.next.n))} (${c.next.est ? "ca. " : ""}${b(eur0(c.next.ea))}), fällig am ${dDE(c.next.due)}.`);
-    const lastNeg = c.proj.reduce((i, x, k) => x.bal < 0 ? k : i, -1), worst = c.proj.reduce((w, x) => Math.min(x.balG, x.balP) < Math.min(w.balG, w.balP) ? x : w, c.proj[0]);
-    if (Math.min(worst.balG, worst.balP) < 0) {
-      const acc = (k, nm) => { const f = c.proj.findIndex(x => x[k] < 0); if (f < 0) return ""; const low = c.proj.reduce((w, x) => x[k] < w[k] ? x : w, c.proj[f]); return `${nm} rutscht ab ${b(monthName(c.proj[f].d))} ins Minus, am tiefsten im ${monthName(low.d)} mit ${b(eur0(low[k]))}. `; };
-      const tot = c.proj.reduce((w, x) => x.bal < w.bal ? x : w, c.proj[0]);
-      let t = acc("balG", "Das Geschäftskonto") + acc("balP", "Das Privatkonto");
-      if (tot.bal < 0) t += `Auch alles zusammen reicht nicht: im ${monthName(tot.d)} fehlen insgesamt ${b(eur0(-tot.bal))}. Dafür brauchst du mehr Einnahmen oder weniger Ausgaben.`;
-      else t += `Zusammen reicht das Geld aber (tiefster Stand ${b(eur0(tot.bal))} im ${monthName(tot.d)}). Du musst also Geld zwischen den Konten verschieben, zum Beispiel weniger aufs Privatkonto entnehmen.`;
-      L.push(t.trim());
-    }
-    else L.push("In den nächsten 12 Monaten rutscht keines deiner Konten ins Minus.");
-    const nk = nowYM();
-    (F.income || []).filter(r => r.inc !== false && v(r.a) > 0 && r.from && ymKey(r.from) > nk).forEach(r => L.push(`Ab ${b(ymName(r.from))} kommen ${b(eur0(v(r.a)))} pro Monat dazu (${esc(r.n || "Einnahme")}).`));
-    return L;
-  }
-  function finTips(c) {
-    const F = c.F, tips = [], td = c.td, nk = nowYM(), pvG = BANK ? bankPivot("g") : null;
-    const avg = (pv, re) => pv ? -pv.names.filter(n => re.test(n)).reduce((s, n) => s + pv.cats[n].sum, 0) / pv.ms.length : null;
-    const add = o => tips.push({ urg: 2, impact: null, ...o });
-    const days = ds => Math.round((new Date(ds + "T00:00:00") - new Date(td + "T00:00:00")) / 864e5);
-    // Steuern
-    const bigDebts = c.open.filter(d => d.ea >= 1000 && !(v(d.raten) > 1) && d.acc !== "p");
-    bigDebts.forEach(d => { const n = 6; add({ urg: d.due && days(d.due) > 14 ? 1 : 0, title: `Ratenzahlung für „${d.n}“ beantragen`, why: `${eur0(d.ea)} auf einmal${d.due && days(d.due) < 0 ? `, schon ${-days(d.due)} Tage überfällig` : d.due ? `, fällig am ${dDE(d.due)}` : ", sofort fällig"}.${c.liquidG - c.openG < 0 ? " Auf deinem Geschäftskonto ist nicht genug Geld dafür." : ""}`, todo: `Schreib dem Finanzamt und bitte um Ratenzahlung oder Stundung. Bei ${n} Raten wären das ${eur0(d.ea / n)} pro Monat. Wenn du sie bewilligt hast, sag Claude im Chat, wie viele Raten es sind. Dann rechnet die Prognose damit.`, impact: null }); });
-    if (c.late > 0) add({ urg: 0, title: "Überfällige Steuern kosten jeden Monat Geld", why: `Auf ${eur0(c.late)} überfällige Steuern läuft ein Säumniszuschlag von 1 % pro angefangenem Monat.`, todo: "Jetzt zahlen oder schriftlich Raten oder Stundung beantragen. Je länger du wartest, desto teurer.", impact: c.late * 0.01, unit: "pro Monat" });
-    // kritischer Monat
-    const worst = c.proj.reduce((w, x) => Math.min(x.balG, x.balP) < Math.min(w.balG, w.balP) ? x : w, c.proj[0]);
-    if (Math.min(worst.balG, worst.balP) < 0) add({ urg: 1, title: `Im ${monthName(worst.d)} wird es am knappsten`, why: `Dann steht das Geschäftskonto bei ${eur0(worst.balG)}.${worst.items.length ? ` Grund: ${esc(worst.items.join(", "))}.` : ""}`, todo: "Verteile große Zahlungen auf Raten, verschiebe Wünsche (Urlaub) hinter die engen Monate und plane Einnahmen früher ein.", impact: -Math.min(worst.balG, worst.balP), unit: "Lücke" });
-    // neue Einnahme
-    (F.income || []).filter(r => r.inc !== false && v(r.a) > 0 && r.from && ymKey(r.from) > nk && ymKey(r.from) - nk <= 10).forEach(r => add({ urg: 2, title: `Ab ${ymName(r.from)} kommen ${eur0(v(r.a))} pro Monat dazu`, why: `${esc(r.n || "Einnahme")}: Das ist ${eur0(v(r.a))} mehr als heute.`, todo: `Plane mindestens die Hälfte (${eur0(v(r.a) * 0.5)}) für Steuerschulden und den Puffer ein, bevor du die Ausgaben erhöhst.`, impact: v(r.a) * 0.5, unit: "pro Monat" }));
-    // USt-Rücklage
-    if (c.regel && c.zahl > 0) add({ urg: 2, title: "Umsatzsteuer jeden Monat zurücklegen", why: `Deine Umsatzsteuer-Zahllast liegt bei etwa ${eur0(c.zahl)} pro Monat (${eur0(3 * c.zahl)} pro Quartal).`, todo: "Lass bei jeder Auszahlung gleich 10 % in ein Konto laufen, an das du nicht rankommst (zweites Konto ohne Karte, oder ein Space ohne Rückbuchung). Dann ist die Steuer beim nächsten Termin da.", impact: null });
-    // aus den Kontoauszügen
-    if (pvG) {
-      const nm = pvG.ms.length, E = pvG.grp.E ? pvG.grp.E.sum / nm : 0, A = pvG.grp.A ? pvG.grp.A.sum / nm : 0;
-      const ent = -((pvG.cats["INTERN Konto Geschäft ⇄ Privat"] || { sum: 0 }).sum) / nm;
-      if (E + A > 0 && ent > 0.9 * (E + A)) add({ urg: 1, title: "Du entnimmst fast den ganzen Gewinn", why: `Gewinn vor Steuern laut Konto: ${eur0(E + A)} pro Monat. Entnommen hast du ${eur0(ent)}. Für Steuern bleibt nichts.`, todo: `Setz die Entnahme fest auf einen Betrag unter dem Gewinn und lass den Rest (mindestens ${eur0(0.1 * E)}, also 10 % der Auszahlungen) automatisch auf das Steuerkonto laufen.`, impact: null });
-      const vers = avg(pvG, /^A Versand/);
-      if (vers > 0 && E > 0 && vers / E > 0.12) add({ urg: 2, title: "Versand ist dein größter Kostenblock", why: `${eur0(vers)} pro Monat, das sind ${pct(vers / E * 100)} deiner Auszahlungen.`, todo: "Alle Sendungen in einem Geschäftskundenvertrag bündeln, bei leichten Paketen Warenpost/Kleinpaket nutzen und die Preisanpassung prüfen. 7 % weniger sind realistisch.", impact: vers * 0.07, unit: "pro Monat" });
-      const abo = avg(pvG, /^A Software/);
-      if (abo > 150) add({ urg: 2, title: "Abos und Software prüfen", why: `${eur0(abo)} pro Monat für Software, KI, Telefon und Shop-Systeme.`, todo: "Liste alle Abos auf, kündige doppelte Tools (z. B. zwei KI-Abos) und prüf, ob jeder Shopify-Plan noch Umsatz bringt. 20 % sind oft drin.", impact: abo * 0.2, unit: "pro Monat" });
-      const ein = avg(pvG, /^A (Amazon|PayPal)/);
-      if (ein > 200 && E > 0 && ein / E > 0.08) add({ urg: 2, title: "Einkäufe ohne klaren Zweck prüfen", why: `Amazon, Temu und PayPal-Zahlungen vom Geschäftskonto: ${eur0(ein)} pro Monat (${pct(ein / E * 100)} der Auszahlungen).`, todo: "Sammle die Belege und ordne sie in Lexware zu, was Material und was privat ist. So holst du die Vorsteuer sicher zurück und vermeidest Ärger bei einer Prüfung.", impact: null });
-      const dl = pvG.cats["INTERN Darlehen von Privat"]; if (dl && dl.sum > 0) add({ urg: 2, title: "Das Geschäft schuldet dir Geld", why: `Du hast dem Geschäft ${eur0(dl.sum)} aus dem Privatkonto geliehen.`, todo: "Buch das in Lexware als Darlehen und leg fest, wann du es zurückbekommst, sobald das Geschäft die Steuern bezahlt hat.", impact: null });
-    }
-    if (!BANK || !Object.keys(BANK).length) add({ urg: 3, title: "Lad deine Kontoauszüge hoch, dann werden die Tipps genauer", why: "Ohne Kontoauszüge kenne ich nur deine Planung, nicht deine echten Ausgaben.", todo: "Reiter „Kontoauszüge“: CSV vom Geschäfts- und vom Privatkonto hochladen.", impact: null });
-    return tips.sort((x, y) => x.urg - y.urg || (y.impact || 0) - (x.impact || 0));
-  }
-  // Die drei wichtigsten Tipps, jeweils in einem Satz
-  const finTipsMini = c => {
-    const U = ["Jetzt", "Bald", "Laufend", "Info"], col = ["bad", "warn", "muted", "muted"], first = t => String(t).replace(/<[^>]+>/g, "").split(/(?<=[.!?])\s/)[0];
-    const tips = finTips(c).filter(t => t.urg <= 1).sort((a, b) => a.urg - b.urg || (b.impact || 0) - (a.impact || 0)).slice(0, 3);
-    return `<section class="box" data-fs="uebersicht" style="margin-top:12px"><h2>Das ist jetzt wichtig</h2>${tips.length ? `<ul class="fintips">${tips.map(t => `<li><span class="pill ${col[t.urg]}">${U[t.urg]}</span> <strong>${t.title}</strong><br><span class="note">${esc(first(t.todo))}</span></li>`).join("")}</ul>` : `<p class="note">Im Moment nichts Dringendes.</p>`}</section>`;
-  };
-  const finTipsHTML = c => {
-    const tips = finTips(c), U = ["Jetzt", "Bald", "Laufend", "Info"], col = ["bad", "warn", "muted", "muted"];
-    return `<section class="box" data-fs="tipps"><h2>Tipps zum Sparen und wo deine Hebel sind</h2>
-      <p class="note">Diese Tipps rechnen sich bei jeder Änderung neu: mit deinen Schulden, deiner Planung, den Kontoauszügen und der Prognose. Oben stehen die dringendsten.</p>
-      ${BANK === null ? `<p class="note">Lade Kontoauszüge …</p>` : ""}
-      ${tips.length ? tips.map(t => `<div class="box" style="margin-top:8px"><div class="row"><strong>${t.title}</strong> <span class="pill ${col[t.urg]}">${U[t.urg]}</span>${t.impact > 0 ? ` <span class="pill good">Wirkung ca. ${eur0(t.impact)} ${t.unit || ""}</span>` : ""}</div><p style="margin:2px 0"><span class="note">So sieht es aus:</span> ${t.why}</p><p style="margin:2px 0"><span class="note">Das kannst du tun:</span> ${t.todo}</p></div>`).join("") : `<p>Gerade fällt mir nichts Auffälliges auf. Sobald sich deine Zahlen ändern, melden sich hier neue Tipps.</p>`}
-    </section>`;
-  };
 
-  // ---------- Abgleich der Auswertung mit dem echten Konto ----------
-  function anaCheckHTML(T, m, fix, tx) {
-    const head = `<section class="box" id="anaCheck"><h2>Stimmen die Zahlen? Abgleich mit deinem Konto</h2>`;
-    const pv = BANK ? bankPivot("g") : null;
-    if (BANK === null) return head + `<p class="note">Lade Kontoauszüge …</p></section>`;
-    if (!pv) return head + `<p class="note">Lad unter „Dokumente“ die CSV deines Geschäftskontos hoch (zu sehen unter Zahlen → „Kontoauszüge“). Dann prüft diese Seite ihre Zahlen gegen das, was wirklich auf dem Konto passiert ist.</p></section>`;
-    const nm = pv.ms.length, S1 = re => pv.names.filter(n => re.test(n)).reduce((s, n) => s + pv.cats[n].sum, 0) / nm;
-    const real = { eing: S1(/^E /), vers: -S1(/^A Versand/), mat: -S1(/^A (Material|Zulieferer)/), fixk: -S1(/^A (Werkstattmiete|Software|Fahrzeug|Gebühren|Ladengemeinschaft|Versicherung)/), unz: -S1(/^A (Amazon|PayPal|Sonstiges)/) };
-    real.cash = S1(/^[EA] /);
-    let zahl = 0; try { zahl = Math.max(0, finCalc().zahl); } catch (e) {}
-    const app = { eing: T.gross - T.fees - T.ads, vers: T.porto * 1.19, mat: T.mat * 1.19, fixk: fix, unz: 0, gew: tx.base };
-    real.gew = real.cash - zahl;
-    const rows = [
-      ["Netto-Eingang (Umsatz abzüglich Etsy-/Shop-Gebühren und Werbung)", app.eing, real.eing, "mehr", `Die App rechnet Etsy und Shopify. Auf dem Konto kommen zusätzlich ${eur0(S1(/^E PayPal/))} aus PayPal und ${eur0(S1(/^E Sonstige/))} aus Ladengemeinschaft und Sonstigem an, die die Artikel-Statistik nicht kennt.`],
-      ["Versand (inkl. USt)", app.vers, real.vers, "kosten", "Prüf unter Einstellungen → Versand & Kartons, ob die DHL-/Post-Preise stimmen und alle Versandarten berücksichtigt sind."],
-      ["Material und Zulieferer (inkl. USt)", app.mat, real.mat, "kosten", "Es fehlen wahrscheinlich Zukäufe (Fertigung bei Böttcher/Stauch), Kleinteile oder höhere Holzpreise bei den Artikeln."],
-      ["Fixkosten", app.fixk, real.fixk, "kosten", "Es fehlen laufende Posten: Software und Abos (KI, Google, Haufe, Shopify, Telefon), Fahrzeug und Kammerbeiträge."],
-      ["Einkäufe ohne klare Zuordnung (Amazon, Temu, PayPal)", 0, real.unz, "kosten", "Diese Käufe kennt die App nicht. Ein Teil ist Material, ein Teil vielleicht privat."],
-      ["Gewinn vor Steuern, inkl. Stundenlohn, ohne Umsatzsteuer", app.gew, real.gew, "mehr", `Auf dem Konto: Cash-Gewinn ${eur0(real.cash)} minus Umsatzsteuer-Zahllast ${eur0(zahl)}.`]
-    ];
-    const verdict = (a, r) => { const d = a > 0 ? Math.abs(r - a) / a : (r > 0 ? 1 : 0); return d <= 0.1 ? ["good", "passt"] : d <= 0.25 ? ["warn", "weicht ab"] : ["bad", "stark daneben"]; };
-    const body = rows.map(([l, a, r, kind]) => { const vd = verdict(a, r), dlt = r - a; return [esc(l), eur0(a), eur0(r), `<span class="num" style="color:var(--${(kind === "kosten" ? dlt <= 0 : dlt >= 0) ? "good" : "bad"})">${dlt > 0 ? "+" : ""}${eur0(dlt)}</span>`, `<span class="pill ${vd[0]}">${vd[1]}</span>`]; });
-    const bad = rows.filter(([l, a, r]) => verdict(a, r)[0] !== "good" && a > 0 || (a === 0 && r > 50));
-    const gap = rows[5][1] - rows[5][2];
-    return head + `<p class="note">Alle Zahlen pro Monat. „Auf dem Konto“ ist der Schnitt der letzten ${nm} Monate aus deinen Kontoauszügen (Geschäftskonto).</p>
-      ${anaTable(["", "Laut App", "Auf dem Konto", "Unterschied", ""], body, [1, 2, 3])}
-      <p><strong>Ergebnis:</strong> ${Math.abs(gap) < 0.1 * Math.abs(rows[5][1]) ? "Die App liegt beim Gewinn nahe an deinem Konto." : gap > 0 ? `Die App zeigt <strong>${eur0(gap)} pro Monat mehr Gewinn</strong>, als auf dem Konto angekommen ist (${eur0(rows[5][1])} statt ${eur0(rows[5][2])}).` : `Auf dem Konto ist <strong>${eur0(-gap)} pro Monat mehr</strong> angekommen, als die App rechnet.`}</p>
-      ${bad.length ? `<ul style="margin:0;padding-left:18px;display:grid;gap:4px">${bad.map(([l, , , , h]) => `<li><span class="note">${esc(l.split(" (")[0])}:</span> ${esc(h)}</li>`).join("")}</ul>` : ""}
-      <p class="note">Das Konto zeigt Cash, die App rechnet Netto ohne Umsatzsteuer. Kleine Unterschiede durch Zahlungszeitpunkte sind normal. Beim Netto-Eingang sind auch Verkäufe über PayPal und Ladengemeinschaft dabei, die die Artikel-Statistik nicht kennt.</p></section>`;
-  }
   // ---------- Produktideen: 2 neue Produkte pro Monat, passend zu Shop, Rohlingen und Saison ----------
   let ideaState = { busy: "", msg: "" };
   const monthKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
@@ -4828,7 +4247,7 @@ Antworte NUR mit JSON in dieser Form:
   async function shopLoad() {
     if (SHOP || shopLoading) return; shopLoading = true; SHOP = {};
     try { (await store.loadShop()).forEach(d => SHOP[d.id] = d); } catch (e) { toast("Shop-Daten konnten nicht geladen werden."); }
-    shopLoading = false; if (view === "werbung" && mk.tab !== "werbung") renderMkt(); else if (view === "dokumente") renderDocs(); else if (view === "buchhaltung") renderBuch(); else if (view === "finanzen") finDraw(); else if (view === "produktion" && prod.tab === "mass") renderProduction(); else if (view === "shopcheck") renderShop(); else if (view === "suche") renderSuche(); else if (view === "uebersicht") renderOverview(); else if (view === "support") renderSupport(); else if (view === "ideen") renderIdeas(); else if (view === "einstellungen" && stab === "versand") renderSettings();
+    shopLoading = false; if (view === "werbung" && mk.tab !== "werbung") renderMkt(); else if (view === "dokumente") renderDocs(); else if (view === "buchhaltung") renderBuch(); else if (view === "produktion" && prod.tab === "mass") renderProduction(); else if (view === "shopcheck") renderShop(); else if (view === "suche") renderSuche(); else if (view === "uebersicht") renderOverview(); else if (view === "support") renderSupport(); else if (view === "ideen") renderIdeas(); else if (view === "einstellungen" && stab === "versand") renderSettings();
   }
   const shopSave = d => { SHOP[d.id] = d; persist("shop:" + d.id, () => store.saveShop(d)); };
   const words = s => String(s || "").toLowerCase().replace(/[^a-z0-9äöüß ]/g, " ").split(/\s+/).filter(w => w.length > 2);
@@ -6078,7 +5497,6 @@ ${mk.hint ? "ANLASS: " + mk.hint + "\n" : ""}AUFGABE: Schreib dazu: ${fmt}. Gib 
       if (mq) {
         const pm = d.pay.find(p => p.status !== "bezahlt" && new RegExp("umsatzsteuer\\s*" + mq[2] + "\\s*Q" + mq[1], "i").test(p.n || "")), amt = pm ? parseFloat(String(pm.amt).replace(",", ".")) : 0;
         if (amt > 0) zl = eur(amt) + (/gesch/i.test(pm.note || "") ? " (geschätzt)" : "");
-        else { const z = finCalc().zahl; if (z > 0) zl = "ca. " + eur(3 * z) + " (3 × Monatsschnitt)"; }
       }
     } catch (e) {}
     const inc = parseFloat(String(d.rl.inc).replace(",", ".")) || 0, pct = parseFloat(String(d.rl.pct).replace(",", ".")) || 0;
@@ -6447,7 +5865,7 @@ Claude:`;
   }
   document.addEventListener("click", e => {
     if (view !== "buchhaltung") return; const c = e.target.closest && e.target.closest("[data-butab],[data-buoss],[data-buok],[data-buno],[data-buadd],[data-budel],[data-buclean],[data-bukask],[data-bustop],[data-buclr],[data-bucopy]"); if (!c) return; const x = c.dataset;
-    if (x.butab) { if (x.butab.startsWith("fin-")) { finTab = x.butab.slice(4); LS.set("hlz-app-ftab", finTab); location.hash = "#finanzen"; return; } bu.tab = x.butab; return renderBuch(); }
+    if (x.butab) { bu.tab = x.butab; return renderBuch(); }
     if (x.bukask) return buAsk();
     if (x.bustop) { bu.ctl && bu.ctl.abort(); return; }
     const d = buData();
@@ -7368,12 +6786,7 @@ Claude:`;
   });
   const todoOpenCount = () => TODOS().filter(t => !t.done && t.due && t.due <= todayISO()).length;
   function todoBadge() { const el = $("privBadge"); if (!el) return; const n = todoOpenCount(); el.hidden = !n; el.textContent = n; }
-  function todoSuggestions() {
-    const out = [], td = todayISO(); let c; try { c = finCalc(); } catch (e) { return out; }
-    c.open.filter(d => d.due && d.due <= addDays(td, 45)).forEach(d => out.push({ t: `Zahlen: ${d.n} (${d.est ? "ca. " : ""}${eur0(d.ea)})`, due: d.due < td ? td : d.due, p: d.due <= addDays(td, 7) }));
-    try { finTips(c).filter(x => x.urg <= 1).slice(0, 3).forEach(x => out.push({ t: String(x.title).replace(/<[^>]+>/g, ""), due: "", p: x.urg === 0 })); } catch (e) {}
-    return out.filter(o => !TODOS().some(t => t.t === o.t)).slice(0, 6);
-  }
+  function todoSuggestions() { return []; }
   function todoRow(t) {
     const od = !t.done && t.due && t.due < todayISO();
     return `<div class="todorow${t.done ? " done" : ""}"><input type="checkbox" data-todo="done|${t.id}" ${t.done ? "checked" : ""} aria-label="erledigt">
