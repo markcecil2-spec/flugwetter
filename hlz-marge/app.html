@@ -1941,6 +1941,7 @@ Antworte NUR mit JSON: {"0": <Artikelnummer oder null>, "1": ...}. Schlüssel = 
         <div class="btns">
           <div class="seg" aria-label="Anzeige"><button type="button" data-act="prodAll" aria-pressed="${!prod.only}">Alle Artikel</button><button type="button" data-act="prodOnlyOn" id="prodOnlyBtn" aria-pressed="${prod.only}">Nur zu produzieren${todo.length ? " (" + todo.length + ")" : ""}</button></div>
           <label class="btn" style="cursor:pointer" title="Billbee: Bestellungen → Export → „Bestellungen mit Positionen“ (CSV)">Billbee-CSV hochladen<input type="file" accept=".csv,.txt,text/csv" data-prodcsv hidden></label>
+          <button type="button" class="btn" data-act="skuShop" ${prod.skuBusy ? "disabled" : ""} title="Holt die SKUs aus Shopify und trägt sie bei deinen Artikeln ein. Fehlende Artikel für offene Bestellungen werden angelegt.">${prod.skuBusy ? "Lade Shopify …" : "SKUs aus Shopify"}</button>
           <button type="button" class="btn" data-act="prodPrint" ${todo.length ? "" : "disabled"}>🖨 Drucken</button>
           <button type="button" class="btn" data-act="prodCopy" ${todo.length ? "" : "disabled"}>Als Text kopieren</button>
           <button type="button" class="btn" data-act="prodBook" ${todo.length ? "" : "disabled"}>✓ Produziert → ins Lager</button>
@@ -1951,6 +1952,7 @@ Antworte NUR mit JSON: {"0": <Artikelnummer oder null>, "1": ...}. Schlüssel = 
           <div class="colpick-list">${PCOLS.map(c => `<label class="switch"><input type="checkbox" data-pcol="${c.k}" ${pvis().includes(c) ? "checked" : ""} ${c.lock ? "disabled" : ""}><span class="track"></span>${esc(c.l)}</label>`).join("")}</div></div>` : ""}
         ${prod.ask ? `<div class="selbar danger" style="position:static"><strong>${prod.ask === "book" ? `${dec(pcs, 0)} Stück ins Lager buchen und die Liste leeren? Vorhandene Rohlinge werden dabei abgezogen.` : prod.ask === "suggest" ? `Für ${nDem} Artikel „Zu produzieren“ = offen bestellt minus Lager setzen? Vorhandene Mengen bei diesen Artikeln werden überschrieben.` : "Alle Mengen „Zu produzieren“ löschen?"}</strong><span class="btns"><button class="btn primary" data-act="prodYes">Ja</button><button class="btn" data-act="prodNo">Abbrechen</button></span></div>` : ""}
         ${prod.csvMsg ? `<div class="note" style="margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px">${esc(prod.csvMsg)}</div>` : ""}
+        ${(prod.skuRest || []).length ? `<div class="selbar" style="position:static;margin:8px 0;flex-wrap:wrap"><strong>${prod.skuRest.length} weitere aktive Shopify-SKUs haben noch keinen Artikel in der App</strong> <span class="note">${esc(prod.skuRest.slice(0, 10).map(g => g.sku).join(", "))}${prod.skuRest.length > 10 ? " …" : ""}</span> <span class="btns"><button class="btn primary" data-act="skuRest">Alle anlegen</button><button class="btn" data-act="skuRestNo">Nicht nötig</button></span></div>` : ""}
         ${(prod.stale || []).length ? `<div class="selbar danger" style="position:static;margin:8px 0;flex-wrap:wrap"><strong>${prod.stale.length} Bestellung${prod.stale.length === 1 ? " ist" : "en sind"} in der App noch offen, stehen aber nicht in deiner Billbee-Datei</strong> <span class="note">${prod.stale.slice(0, 8).map(id => { const o = ORD.find(x => x.id === id); return o ? esc(o.no || id) + " (" + dDE(o.at) + ", " + (o.lines || []).map(l => esc(l.sku || "?") + " ×" + l.qty).join(", ") + ")" : ""; }).filter(Boolean).join(" · ")}${prod.stale.length > 8 ? " …" : ""}</span> <span class="btns"><button class="btn danger" data-bbstale="yes">Als erledigt markieren</button><button class="btn" data-bbstale="no">So lassen</button></span></div>` : ""}
         ${prod.copy ? `<div class="field"><label for="prodCopyBox">Konnte nicht automatisch kopieren. Text markieren und mit Strg+C kopieren:</label><div class="inp"><textarea id="prodCopyBox" rows="8" readonly>${esc(prod.copy)}</textarea></div></div>` : ""}
         <div class="tablewrap"><table class="prodtable">
@@ -2235,6 +2237,56 @@ Antworte NUR mit JSON: {"0": <Artikelnummer oder null>, "1": ...}. Schlüssel = 
       prod.stale = r.stale || []; ordBadge(); prod.ask = ""; prodSuggest();
     }).catch(er => { prod.csvMsg = "Datei konnte nicht gelesen werden: " + er.message; renderProduction(); });
   });
+  // ---------- SKUs aus Shopify übernehmen ----------
+  const shopShort = t => String(t || "").split(/\s[|–—]\s/)[0].trim().slice(0, 70);
+  async function shopVariantsAll() {
+    const out = []; let after = null;
+    for (let p = 0; p < 40; p++) {
+      const d = await shopify("graphql_query", { query: "query($first:Int!,$after:String){ productVariants(first:$first, after:$after){ pageInfo{ hasNextPage endCursor } nodes{ sku price title product{ title status } } } }", first: 50, variables: { first: 50, after } });
+      const pv = d.productVariants; if (!pv) throw { code: "tool_error", message: "Unerwartete Antwort" };
+      out.push(...pv.nodes); if (!pv.pageInfo.hasNextPage) break; after = pv.pageInfo.endCursor;
+    }
+    return out;
+  }
+  // Mehrere Shopify-Varianten mit derselben SKU (z. B. Gold/Silber) werden ein Artikel
+  const skuLabel = g => { const t = String(g.vs[0].title || ""); return (g.vs.length > 1 ? t.split(" / ")[0] : t).replace(/^Default Title$/, ""); };
+  function skuMake(g) {
+    const x = g.vs[0], lab = skuLabel(g);
+    const a = { ...ARTICLE_BLANK(), name: shopShort(x.product.title) + (lab ? " · " + lab : ""), chan: "shopify", price: String(Math.min(...g.vs.map(y => v(y.price))) || ""), sku: g.sku, source: "shopify", aliases: [x.product.title] };
+    a.note = "Aus Shopify übernommen (SKU). Holz, Teile und Zeit bitte ergänzen."; A.push(a); saveArticle(a); return a;
+  }
+  async function skuFromShopify() {
+    if (prod.skuBusy) return; prod.skuBusy = true; prod.skuRest = null; renderProduction();
+    try {
+      const vars = await shopVariantsAll(), G = {};
+      vars.forEach(x => { const k = norm(x.sku); if (k) (G[k] = G[k] || { sku: String(x.sku).trim(), vs: [] }).vs.push(x); });
+      const groups = Object.values(G), have = new Set(A.filter(a => a.sku).map(a => norm(a.sku))), free = A.filter(a => !a.sku);
+      let set = 0, made = 0;
+      // 1) Artikel ohne SKU: nur zuordnen, wenn Produktname und Variante genau einen Artikel treffen
+      groups.forEach(g => {
+        if (have.has(norm(g.sku))) return;
+        const short = normTitle(shopShort(g.vs[0].product.title)), lab = normTitle(skuLabel(g)); if (!short || !lab) return;
+        const hit = free.filter(a => { const n = normTitle(a.name); return n.includes(short) && n.includes(lab); });
+        if (hit.length === 1) { hit[0].sku = g.sku; saveArticle(hit[0]); free.splice(free.indexOf(hit[0]), 1); have.add(norm(g.sku)); set++; }
+      });
+      // 2) SKUs aus offenen Bestellungen, für die es noch keinen Artikel gibt: anlegen
+      const need = new Set(); ORD.filter(ordOpen).forEach(o => (o.lines || []).forEach(l => { if (l.sku && !ordResolve(l.sku, l.variant)) need.add(norm(l.sku)); }));
+      const made_ = [];
+      groups.forEach(g => { if (need.has(norm(g.sku)) && !have.has(norm(g.sku))) { skuMake(g); have.add(norm(g.sku)); made++; made_.push(g.sku); } });
+      const notInShop = [...need].filter(k => !have.has(k) && !G[k]);
+      // 3) Bestellzeilen neu verknüpfen
+      let linked = 0;
+      ORD.forEach(o => { let ch = false; (o.lines || []).forEach(l => { if (!l.aid && l.sku) { const a = ordResolve(l.sku, l.variant); if (a) { l.aid = a.id; ch = true; linked++; } } }); if (ch) saveOrder(o); });
+      prod.skuRest = groups.filter(g => !have.has(norm(g.sku)) && g.vs.some(y => y.product.status === "ACTIVE"));
+      prod.csvMsg = `${groups.length} SKUs in Shopify gefunden. ${set} bei bestehenden Artikeln eingetragen, ${made} neue Artikel für offene Bestellungen angelegt${made_.length ? " (" + made_.slice(0, 8).join(", ") + ")" : ""}, ${linked} Bestellzeilen verknüpft.`
+        + (notInShop.length ? ` Nicht in Shopify gefunden: ${notInShop.slice(0, 8).join(", ")}.` : "");
+      prod.skuBusy = false; ordBadge(); prodSuggest();
+    } catch (e) { prod.skuBusy = false; prod.csvMsg = syncErr(e); renderProduction(); }
+  }
+  function skuRestMake() {
+    const r = prod.skuRest || []; r.forEach(skuMake); prod.skuRest = null;
+    prod.csvMsg = `${r.length} Artikel aus Shopify angelegt. Holz, Teile und Zeit bei den neuen Artikeln bitte ergänzen, sonst stimmt die Marge nicht.`; renderProduction(); toast(`${r.length} Artikel angelegt`);
+  }
   function prodClearAll() { prodTodo().forEach(a => { a.prod = ""; saveArticle(a); }); prod.ask = ""; renderProduction(); toast("Liste geleert"); }
 
   // ---------- Support: Kundennachrichten beantworten und auswerten ----------
@@ -3671,6 +3723,9 @@ Regeln: "preis" ist der Einzelpreis brutto in Euro und nur gesetzt, wenn ein Pre
       case "ordAllDone": ord.ask = "done"; return renderOrders();
       case "ordNo": ord.ask = ""; return renderOrders();
       case "ordYes": { ORD.filter(ordOpen).forEach(o => { o.status = "erledigt"; o.manual = true; saveOrder(o); }); ord.ask = ""; ordBadge(); renderOrders(); return toast("Alle als erledigt markiert"); }
+      case "skuShop": return skuFromShopify();
+      case "skuRest": return skuRestMake();
+      case "skuRestNo": prod.skuRest = null; return renderProduction();
       case "prodSuggest": prod.ask = "suggest"; return renderProduction();
       case "prodAll": prod.only = false; return renderProduction();
       case "prodOnlyOn": prod.only = true; return renderProduction();
