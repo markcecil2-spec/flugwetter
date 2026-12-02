@@ -1951,6 +1951,7 @@ Antworte NUR mit JSON: {"0": <Artikelnummer oder null>, "1": ...}. Schlüssel = 
           <div class="colpick-list">${PCOLS.map(c => `<label class="switch"><input type="checkbox" data-pcol="${c.k}" ${pvis().includes(c) ? "checked" : ""} ${c.lock ? "disabled" : ""}><span class="track"></span>${esc(c.l)}</label>`).join("")}</div></div>` : ""}
         ${prod.ask ? `<div class="selbar danger" style="position:static"><strong>${prod.ask === "book" ? `${dec(pcs, 0)} Stück ins Lager buchen und die Liste leeren? Vorhandene Rohlinge werden dabei abgezogen.` : prod.ask === "suggest" ? `Für ${nDem} Artikel „Zu produzieren“ = offen bestellt minus Lager setzen? Vorhandene Mengen bei diesen Artikeln werden überschrieben.` : "Alle Mengen „Zu produzieren“ löschen?"}</strong><span class="btns"><button class="btn primary" data-act="prodYes">Ja</button><button class="btn" data-act="prodNo">Abbrechen</button></span></div>` : ""}
         ${prod.csvMsg ? `<div class="note" style="margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px">${esc(prod.csvMsg)}</div>` : ""}
+        ${(prod.stale || []).length ? `<div class="selbar danger" style="position:static;margin:8px 0;flex-wrap:wrap"><strong>${prod.stale.length} Bestellung${prod.stale.length === 1 ? " ist" : "en sind"} in der App noch offen, stehen aber nicht in deiner Billbee-Datei</strong> <span class="note">${prod.stale.slice(0, 8).map(id => { const o = ORD.find(x => x.id === id); return o ? esc(o.no || id) + " (" + dDE(o.at) + ", " + (o.lines || []).map(l => esc(l.sku || "?") + " ×" + l.qty).join(", ") + ")" : ""; }).filter(Boolean).join(" · ")}${prod.stale.length > 8 ? " …" : ""}</span> <span class="btns"><button class="btn danger" data-bbstale="yes">Als erledigt markieren</button><button class="btn" data-bbstale="no">So lassen</button></span></div>` : ""}
         ${prod.copy ? `<div class="field"><label for="prodCopyBox">Konnte nicht automatisch kopieren. Text markieren und mit Strg+C kopieren:</label><div class="inp"><textarea id="prodCopyBox" rows="8" readonly>${esc(prod.copy)}</textarea></div></div>` : ""}
         <div class="tablewrap"><table class="prodtable">
           <thead><tr>${pvis().map(c => c.th()).join("")}</tr></thead>
@@ -2197,27 +2198,41 @@ Antworte NUR mit JSON: {"0": <Artikelnummer oder null>, "1": ...}. Schlüssel = 
       const o = byNo[no] = byNo[no] || { no, at: iso(r[C.at]) || todayISO(), ch: String(r[C.ch] || "").trim(), lines: [] };
       const ex = o.lines.find(l => l.sku === sku); if (ex) ex.qty += q; else o.lines.push({ sku, title: C.title >= 0 ? String(r[C.title] || "").trim() : "", variant: "", qty: q, price: 0, aid: "" });
     });
-    const out = { nNew: 0, nLines: 0, unmapped: new Set(), skipped, dup: 0, nOrders: Object.keys(byNo).length };
+    const out = { nNew: 0, nLines: 0, unmapped: new Set(), skipped, dup: 0, merged: 0, nOrders: Object.keys(byNo).length }, seen = new Set();
     Object.values(byNo).forEach(b => {
       const dg = b.no.replace(/\D/g, ""), src = /etsy/i.test(b.ch) ? "etsy" : /shopify/i.test(b.ch) ? "shopify" : "billbee";
       const id = src === "etsy" && dg ? "etsy-" + dg : src === "shopify" && dg ? "shop-" + dg : "bbcsv-" + b.no;
-      if (ORD.some(o => o.id === id || (dg && dg.length > 3 && String(o.no || "").replace(/\D/g, "") === dg))) { out.dup++; return; }
+      const ex = ORD.find(o => o.id === id || (dg && dg.length > 3 && String(o.no || "").replace(/\D/g, "") === dg));
+      if (ex) {   // schon da: fehlende Positionen und höhere Mengen aus der Billbee-Datei ergänzen
+        out.dup++; seen.add(ex.id); let ch = false; ex.lines = ex.lines || [];
+        b.lines.forEach(l => { const k = ex.lines.find(x => norm(x.sku) === norm(l.sku)), a = ordResolve(l.sku, l.variant); if (!a) out.unmapped.add(l.sku);
+          if (!k) { ex.lines.push({ ...l, aid: a ? a.id : "" }); ch = true; } else { if (!k.aid && a) { k.aid = a.id; ch = true; } if (l.qty > v(k.qty)) { k.qty = l.qty; ch = true; } } });
+        if (ch) { out.merged++; saveOrder(ex); } return;
+      }
+      seen.add(id);
       b.lines.forEach(l => { const a = ordResolve(l.sku, l.variant); if (a) l.aid = a.id; else out.unmapped.add(l.sku); out.nLines++; });
       const o = { id, src, no: src === "shopify" && dg ? "#" + dg : b.no, at: b.at, shipBy: "", total: 0, country: "", status: "offen", manual: true, lines: b.lines };
       ORD.push(o); saveOrder(o); out.nNew++;
     });
     out.unmapped = [...out.unmapped];
+    // offen in der App, aber nicht in der Billbee-Datei: vermutlich schon versendet
+    out.stale = Object.keys(byNo).length ? ORD.filter(o => ordOpen(o) && !seen.has(o.id)).map(o => o.id) : [];
     return out;
   }
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-bbstale]"); if (!b) return;
+    if (b.dataset.bbstale === "yes") { (prod.stale || []).forEach(id => { const o = ORD.find(x => x.id === id); if (o) { o.status = "erledigt"; o.manual = true; saveOrder(o); } }); toast(`${(prod.stale || []).length} Bestellungen als erledigt markiert`); ordBadge(); }
+    prod.stale = []; prodSuggest();
+  });
   document.addEventListener("change", e => {
     const t = e.target; if (!t || !t.matches || !t.matches("input[data-prodcsv]") || !t.files[0]) return;
     const f = t.files[0]; t.value = "";
     f.arrayBuffer().then(buf => {
       const r = ordCsvImport(bankDecode(buf));
       if (r.err) { prod.csvMsg = r.err; return renderProduction(); }
-      prod.csvMsg = `${r.nNew} neue Bestellung${r.nNew === 1 ? "" : "en"} eingelesen (${r.nLines} Positionen)` + (r.dup ? `, ${r.dup} waren schon in der App (nichts doppelt gezählt)` : "") + (r.skipped ? `, ${r.skipped} Zeilen versendet/storniert übersprungen` : "") + "."
+      prod.csvMsg = `${r.nNew} neue Bestellung${r.nNew === 1 ? "" : "en"} eingelesen (${r.nLines} Positionen)` + (r.dup ? `, ${r.dup} waren schon in der App${r.merged ? ` (bei ${r.merged} davon fehlende Positionen ergänzt)` : " (nichts doppelt gezählt)"}` : "") + (r.skipped ? `, ${r.skipped} Zeilen versendet/storniert übersprungen` : "") + "."
         + (r.unmapped.length ? ` Ohne passenden Artikel (SKU): ${r.unmapped.slice(0, 12).join(", ")}${r.unmapped.length > 12 ? " …" : ""}. Die fehlen in der Produktionsliste, bitte bei den Artikeln die SKU prüfen.` : "");
-      ordBadge(); prod.ask = ""; prodSuggest();
+      prod.stale = r.stale || []; ordBadge(); prod.ask = ""; prodSuggest();
     }).catch(er => { prod.csvMsg = "Datei konnte nicht gelesen werden: " + er.message; renderProduction(); });
   });
   function prodClearAll() { prodTodo().forEach(a => { a.prod = ""; saveArticle(a); }); prod.ask = ""; renderProduction(); toast("Liste geleert"); }
