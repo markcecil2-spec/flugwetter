@@ -18,9 +18,12 @@
 <style>
 /* Layout: Werkbank-App – Kopfleiste mit Reitern; Übersicht = Artikeltabelle mit Monatsergebnis; Artikel = Eingaben links, Ergebnis-Zettel rechts (sticky) */
 :root {
-  --bg: #f4efe6;          /* Birkensperrholz */
-  --panel: #fcf9f3;
-  --line: #e3dccd;
+  --bg: #ebe5d6;          /* Birkensperrholz, etwas dunkler, damit die Karten abgesetzt sind */
+  --panel: #fffdf8;
+  --line: #ddd4c0;
+  --line-strong: #cfc5ad; /* Rahmen von Feldern */
+  --field: #f3eee1;       /* Eingabefelder: leicht getönt auf weißer Karte */
+  --zebra: rgba(110,90,50,.045);
   --fg: #23201b;
   --muted: #6c665b;
   --accent: #2f5a46;      /* Werkstattgrün */
@@ -34,13 +37,13 @@
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #1a1916; --panel: #23221e; --line: #3a372f; --fg: #ece8df; --muted: #a39d90;
+  --bg: #14130f; --panel: #23221e; --line: #3a372f; --line-strong: #504b3f; --field: #191814; --zebra: rgba(255,255,255,.03); --fg: #ece8df; --muted: #a39d90;
   --accent: #7fb89a; --accent-soft: #24342b; --on-accent: #1a1916; --walnut: #c99467;
   --good: #5cbf85; --warn: #e0a84a; --bad: #e07a66;
   --seg-vat: #6f6a60; --seg-fee: #d89452; --seg-make: #b07a4f; --seg-ship: #6d9cc0; --seg-pack: #b3a17f; --seg-time: #a68cc0; --seg-other: #8f8f8f; --seg-profit: #5cbf85;
   color-scheme: dark } }
 :root[data-theme="dark"] {
-  --bg: #1a1916; --panel: #23221e; --line: #3a372f; --fg: #ece8df; --muted: #a39d90;
+  --bg: #14130f; --panel: #23221e; --line: #3a372f; --line-strong: #504b3f; --field: #191814; --zebra: rgba(255,255,255,.03); --fg: #ece8df; --muted: #a39d90;
   --accent: #7fb89a; --accent-soft: #24342b; --on-accent: #1a1916; --walnut: #c99467;
   --good: #5cbf85; --warn: #e0a84a; --bad: #e07a66;
   --seg-vat: #6f6a60; --seg-fee: #d89452; --seg-make: #b07a4f; --seg-ship: #6d9cc0; --seg-pack: #b3a17f; --seg-time: #a68cc0; --seg-other: #8f8f8f; --seg-profit: #5cbf85;
@@ -314,7 +317,7 @@ nav.tabs a[aria-current=page] { background: var(--accent-soft); color: var(--acc
 }
 main.wrap { padding-block: 20px 48px }
 
-.box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 1px 3px rgba(60,40,20,.05); padding: 18px; display: grid; gap: 14px; min-width: 0 }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 1px 2px rgba(60,40,20,.08), 0 4px 14px rgba(60,40,20,.06); padding: 18px; display: grid; gap: 14px; min-width: 0 }
 .cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start }
 .stack { display: grid; gap: 18px; min-width: 0 }
 @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr) } }
@@ -326,7 +329,7 @@ main.wrap { padding-block: 20px 48px }
 .field { display: grid; gap: 4px; min-width: 0; align-content: start }
 .field label { font-size: .82rem; color: var(--muted) }
 .field small { color: var(--muted); font-size: .74rem }
-.inp { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden }
+.inp { display: flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--field); overflow: hidden }
 .inp:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) }
 .inp input, .inp select { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); padding: 9px 10px; font: 500 .95rem var(--font-mono); outline: none }
 .inp input[type=text], .inp input[type=search], .inp select { font-family: var(--font-body) }
@@ -450,6 +453,7 @@ th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color:
 .star[aria-pressed=true] { color: var(--warn) } .star:hover { color: var(--warn) }
 .btn.star-btn[aria-pressed=true] { color: var(--warn); border-color: var(--warn) }
 th button { all: unset; cursor: pointer } th button:hover, th button[aria-pressed=true] { color: var(--accent) }
+tbody tr:nth-child(even):not(.selected) td { background: var(--zebra) }
 tbody tr.ovrow:hover td { background: var(--accent-soft) }
 /* nur Name und Bild öffnen den Artikel */
 .artlink { color: inherit; text-decoration: none; font-weight: 600; cursor: pointer; border-radius: 4px }
