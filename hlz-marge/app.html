@@ -2160,6 +2160,18 @@ Antworte NUR mit JSON: {"0": <Artikelnummer oder null>, "1": ...}. Schlüssel = 
     toast("Drucken ist hier gesperrt, ich speichere eine Druckdatei …");
     offerFile(title + ".html", `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>${html}<script>addEventListener("load",function(){setTimeout(function(){print()},400)})<\/script></body></html>`, "text/html");
   }
+  // Wiege-Liste: SKU, Kurzname, hinterlegtes Gewicht und eine Leerspalte für das gewogene Gewicht
+  function weighList() {
+    const rows = A.filter(a => !a.example).slice().sort((x, y) => String(x.sku || "~" + x.name).localeCompare(String(y.sku || "~" + y.name), "de", { numeric: true }));
+    if (!rows.length) return toast("Noch keine Artikel");
+    const cell = a => { const st = v(a.weight) > 0, w = st ? v(a.weight) : autoWeight(a); return w > 0 ? dec(w, 0) + " g" + (st ? "" : " <small>(berechnet)</small>") : "–"; };
+    const html = `<style>#printArea .wl td,.wl td{padding:15px 8px;height:38px}.wl td.w{width:34%}.wl small{color:#666}.wl td.num{white-space:nowrap}</style>
+      <h1>Wiege-Liste · ${new Date().toLocaleDateString("de-DE")}</h1>
+      <p>Jeden Artikel verpackt wiegen und das Ergebnis in Gramm in die rechte Spalte schreiben. Danach bei den Artikeln eintragen.</p>
+      <table class="wl"><thead><tr><th>SKU</th><th>Artikel</th><th>Hinterlegt</th><th>Gewogen (g)</th></tr></thead><tbody>${rows.map(a =>
+        `<tr><td><strong>${esc(a.sku || "")}</strong></td><td>${esc(shortT(a.name, 56))}</td><td class="num">${cell(a)}</td><td class="w"></td></tr>`).join("")}</tbody></table>`;
+    return printHTML(html, "Wiege-Liste");
+  }
   let ppLast = null;
   function ppPrintHTML() {
     const L = ppLast; if (!L) return ""; const d = new Date().toLocaleDateString("de-DE"), sub = `Vorrat für ${prod.mon} Monat${prod.mon > 1 ? "e" : ""}, Basis: Verkäufe der letzten ${prod.base} Monate`;
@@ -3037,6 +3049,7 @@ Regeln: "preis" ist der Einzelpreis brutto in Euro und nur gesetzt, wenn ein Pre
             <button class="btn primary" data-act="new">+ Artikel</button>
             <a class="btn" href="#import">Import</a>
             <button class="btn" data-act="exportCsv">Export</button>
+            <button class="btn" data-act="weighList" title="Druckliste mit SKU, hinterlegtem Gewicht und Leerspalte zum Eintragen des gewogenen Gewichts">🖨 Wiege-Liste</button>
             <button class="btn${colsOpen ? " primary" : ""}" data-act="cols" aria-expanded="${colsOpen}">Spalten</button>
           </div>
         </div>
@@ -3734,6 +3747,7 @@ Regeln: "preis" ist der Einzelpreis brutto in Euro und nur gesetzt, wenn ein Pre
       case "prodAll": prod.only = false; return renderProduction();
       case "prodOnlyOn": prod.only = true; return renderProduction();
       case "prodPrint": return prodPrint();
+      case "weighList": return weighList();
       case "prodCopy": {
         const txt = prodText();
         (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { prod.copy = ""; toast("Liste kopiert"); })
