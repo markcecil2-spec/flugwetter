@@ -7109,6 +7109,7 @@ Claude:`;
       S = { ...SETTINGS_DEFAULT(), ...clone(data.settings || {}) }; A = data.articles || [];
     }
     try { blanksExtend(); } catch (e) {}
+    try { gadi02Add(); } catch (e) {}
     try { SUP = await store.loadSupport(); } catch (e) { SUP = []; }
     try { ANF = await store.loadAnf(); } catch (e) { ANF = []; }
     try { ORD = await store.loadOrders(); } catch (e) { ORD = []; }
@@ -7136,6 +7137,21 @@ Claude:`;
     const a = A.find(x => x.id === b.dataset.photodel); if (!a) return;
     delete a.photo; saveArticle(a); toast("Eigenes Foto entfernt"); route();
   });
+  // Einmalig: Shopify-Produkt GADI-02 (Wandgarderobe Eiche massiv geölt) mit den 7 Größen anlegen. Teile, Zeiten und Maße kommen vom gleichen Artikel GADI-<Größe>, falls vorhanden
+  function gadi02Add() {
+    if (S.gadi02) return;
+    const PT = "Wandgarderobe Eiche massiv geölt – Hakenleiste 50 cm", have = new Set(A.filter(a => a.sku).map(a => norm(a.sku)));
+    [[40, 36], [50, 47], [60, 59], [70, 70], [80, 82], [90, 94], [100, 106]].forEach(([cm, pr]) => {
+      const sku = "GADI-02-" + cm; if (have.has(norm(sku))) return;
+      const src = A.find(a => a.sku && norm(a.sku) === norm("GADI-" + cm)), name = shopShort(PT) + " · " + cm + " cm";
+      const base = src ? clone(src) : ARTICLE_BLANK();
+      const a = Object.assign(base, { id: uid(), name, sku, price: String(pr), chan: "shopify", source: "shopify", aliases: [PT], sales: {}, stock: "", prod: "", example: false,
+        note: src ? `Aus Shopify übernommen. Teile, Zeit und Maße von ${src.sku} kopiert: bitte prüfen (Haken und Zeit bei der geölten Variante).` : "Aus Shopify übernommen (SKU). Holz, Teile und Zeit bitte ergänzen." });
+      ["photo", "prodAuto", "prodKeep"].forEach(k => delete a[k]);
+      A.push(a); saveArticle(a);
+    });
+    S.gadi02 = true; saveSettings();
+  }
   // Einmalig: Rohlinge Leiste 90/100 (Höhe 8) und Regalbrett 90/100 (Höhe 15) ergänzen, Stärke und Vorfertigung vom größten vorhandenen Rohling der Familie
   function blanksExtend() {
     if (S.blanksExt1) return;
