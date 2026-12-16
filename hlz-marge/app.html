@@ -2241,7 +2241,7 @@ Antworte NUR mit JSON: {"0": <Artikelnummer oder null>, "1": ...}. Schlüssel = 
           ${tile("Fehlt noch", dec(sum(buy, x => x.need), 0) + " Stück", buy.length + " Artikel, " + eur0(sum(buy, x => x.need * x.price)))}
           ${tile("Nur auf Bestellung", String(R.length - stockRows.length), "läuft zu selten für ein Lager")}
         </div>
-        <div class="btns" style="margin-top:10px"><button type="button" class="btn primary" data-tho="print" ${stockRows.length ? "" : "disabled"}>🖨 Drucken</button><button type="button" class="btn" data-tho="copy" ${stockRows.length ? "" : "disabled"}>Als Text kopieren (für Thomas)</button></div>
+        <div class="btns" style="margin-top:10px"><button type="button" class="btn primary" data-tho="print" ${P.rows.length ? "" : "disabled"}>🖨 Drucken (alle Artikel)</button><button type="button" class="btn" data-tho="copy" ${P.rows.length ? "" : "disabled"}>Als Text kopieren (für Thomas)</button></div>
         ${prod.copy ? `<div class="field"><label for="prodCopyBox">Konnte nicht automatisch kopieren. Text markieren und mit Strg+C kopieren:</label><div class="inp"><textarea id="prodCopyBox" rows="8" readonly>${esc(prod.copy)}</textarea></div></div>` : ""}
         <div class="tablewrap"><table class="anatable pptable"><thead><tr><th>Artikel</th><th class="r">Verkäufe pro Monat</th><th>Urteil</th><th class="r">Soll-Lager</th><th class="r">Lager (du trägst ein)</th><th class="r">Fehlt</th></tr></thead>
         <tbody>${R.map(x => { const vd = THO_V[x.lvl];
@@ -2252,19 +2252,23 @@ Antworte NUR mit JSON: {"0": <Artikelnummer oder null>, "1": ...}. Schlüssel = 
             <td class="r"><div class="inp" style="width:84px;margin-left:auto"><input type="number" min="0" step="1" inputmode="numeric" data-thos="${esc(x.sku)}" value="${x.have || ""}" placeholder="0" aria-label="Lager bei Thomas ${esc(x.sku)}"></div></td>
             <td class="r num">${x.need > 0 ? `<strong>${dec(x.need, 0)}</strong>` : x.soll > 0 ? '<span style="color:var(--good)">genug da</span>' : "–"}</td></tr>`; }).join("") || `<tr><td colspan="6" class="note">Keine Verkäufe seiner Artikel im Zeitraum.</td></tr>`}</tbody></table></div>
         ${quiet ? `<p class="note">${quiet} weitere Artikel aus seiner Preisliste hatten im Zeitraum keine Verkäufe und stehen nicht in der Liste.</p>` : ""}
+        <p class="note">Druck und Text für Thomas enthalten alle Artikel seiner Preisliste: oben die mit Soll-Lager, darunter die, die weiter auf Bestellung laufen.</p>
         <p class="note">So lese ich das: <strong>Top</strong> = mindestens 3 Stück im Monat, <strong>Lohnt sich</strong> = ca. 1,5 pro Monat oder in drei von fünf Monaten verkauft, <strong>Eher nicht</strong> = unter 1 pro Monat. Fallende Artikel stufe ich eine Stufe herunter. ${xmas ? "In der Basis stecken November und/Dezember. Die laufen bei vielen Artikeln stärker als der Rest des Jahres, deshalb ist der Schnitt dann zu hoch. Für ein Lager übers ganze Jahr nimm 12 Monate. " : ""}Gravurartikel würde ich nur als Rohling lagern, die Gravur kommt auf Bestellung.</p>
       </section>`;
   }
+  // Alle Artikel aus Thomas' Preisliste: erst die mit Soll-Lager, dann der Rest nach Verkäufen
+  const thoAll = P => P.rows.slice().sort((x, y) => (y.soll > 0) - (x.soll > 0) || y.pm - x.pm);
+  const thoWhat = x => x.soll > 0 ? "Auf Lager legen" : x.pm <= 0 ? "Keine Verkäufe" : x.lvl === 1 ? "Eher nicht, auf Bestellung" : "Auf Bestellung";
   function thoText() {
-    const P = thoData(), L = P.rows.filter(x => x.soll > 0), only = P.rows.filter(x => x.pm > 0 && x.soll === 0), d = new Date().toLocaleDateString("de-DE");
-    return `Lager-Empfehlung (Stand ${d})\n${thoSub(P)}\n\n` + L.map(x => `${x.sku}${x.name ? " (" + x.name + ")" : ""}: Soll ${dec(x.soll, 0)}, aktuell ${dec(x.have, 0)}${x.need > 0 ? ", noch " + dec(x.need, 0) + " fertigen" : ", reicht"} (verkauft Ø ${dec(x.pm, 1)} pro Monat)`).join("\n")
-      + (only.length ? `\n\nNur auf Bestellung, kein Lager nötig: ${only.map(x => x.sku).join(", ")}` : "");
+    const P = thoData(), L = thoAll(P), d = new Date().toLocaleDateString("de-DE"), st = L.filter(x => x.soll > 0), rest = L.filter(x => x.soll === 0);
+    return `Lager-Empfehlung (Stand ${d})\n${thoSub(P)}\n\nAuf Lager legen:\n` + (st.map(x => `${x.sku}${x.name ? " (" + x.name + ")" : ""}: Soll ${dec(x.soll, 0)}, aktuell ${dec(x.have, 0)}${x.need > 0 ? ", noch " + dec(x.need, 0) + " fertigen" : ", reicht"} (verkauft Ø ${dec(x.pm, 1)} pro Monat)`).join("\n") || "Keine Artikel.")
+      + (rest.length ? `\n\nWeiter auf Bestellung (kein Lager nötig):\n` + rest.map(x => `${x.sku}${x.name ? " (" + x.name + ")" : ""}: Ø ${dec(x.pm, 1)} pro Monat${x.pm <= 0 ? ", keine Verkäufe" : ""}`).join("\n") : "");
   }
   function thoPrintHTML() {
-    const P = thoData(), L = P.rows.filter(x => x.soll > 0), only = P.rows.filter(x => x.pm > 0 && x.soll === 0), d = new Date().toLocaleDateString("de-DE");
+    const P = thoData(), L = thoAll(P), d = new Date().toLocaleDateString("de-DE"), st = L.filter(x => x.soll > 0);
     return `<h1>Lager-Empfehlung für Thomas · ${d}</h1><p>${esc(thoSub(P))}</p>
-      <table><thead><tr><th>✓</th><th>Art.-Nr. / Artikel</th><th>pro Monat</th><th>Soll-Lager</th><th>Lager jetzt</th><th>Noch fertigen</th></tr></thead><tbody>${L.map(x => `<tr><td><span class="chk">☐</span></td><td><strong>${esc(x.sku)}</strong>${x.name ? "<br>" + esc(x.name) : ""}</td><td>${dec(x.pm, 1)}</td><td>${dec(x.soll, 0)}</td><td>${dec(x.have, 0)}</td><td><span class="qty">${dec(x.need, 0)}</span></td></tr>`).join("")}</tbody></table>
-      <p>${dec(L.reduce((a, x) => a + x.soll, 0), 0)} Stück Soll-Lager · ${dec(L.reduce((a, x) => a + x.need, 0), 0)} Stück noch zu fertigen</p>${only.length ? `<p>Nur auf Bestellung (kein Lager nötig): ${esc(only.map(x => x.sku).join(", "))}</p>` : ""}`;
+      <table><thead><tr><th>✓</th><th>Art.-Nr. / Artikel</th><th>pro Monat</th><th>Empfehlung</th><th>Soll-Lager</th><th>Lager jetzt</th><th>Noch fertigen</th></tr></thead><tbody>${L.map(x => `<tr><td>${x.soll > 0 ? '<span class="chk">☐</span>' : ""}</td><td><strong>${esc(x.sku)}</strong>${x.name ? "<br>" + esc(x.name) : ""}</td><td>${dec(x.pm, 1)}</td><td>${thoWhat(x)}</td><td>${x.soll > 0 ? dec(x.soll, 0) : "–"}</td><td>${x.soll > 0 ? dec(x.have, 0) : "–"}</td><td>${x.soll > 0 ? `<span class="qty">${dec(x.need, 0)}</span>` : "–"}</td></tr>`).join("")}</tbody></table>
+      <p>${dec(st.reduce((a, x) => a + x.soll, 0), 0)} Stück Soll-Lager (${st.length} Artikel) · ${dec(st.reduce((a, x) => a + x.need, 0), 0)} Stück noch zu fertigen. Alle anderen Artikel fertigst du wie bisher auf Bestellung.</p>`;
   }
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("[data-tho]"); if (!b || view !== "produktion" || prod.tab !== "tho") return;
